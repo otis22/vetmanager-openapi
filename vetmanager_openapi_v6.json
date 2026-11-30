@@ -20145,7 +20145,7 @@
                   "pet_id": 5443,
                   "clinic_id": 1,
                   "status": "save",
-                  "create_date": "2026-11-30 10:00:00",
+                  "invoice_date": "2026-11-30 10:00:00",
                   "amount": 200,
                   "description": "Счёт за две услуги",
                   "goods": "[{\"id\":\"11119_6665_0\",\"cnt\":1,\"pr\":80,\"dp\":80,\"tag_id\":0,\"pa\":\"\",\"pac\":0,\"ruid\":1,\"iddfrp\":0},{\"id\":\"11121_6667_0\",\"cnt\":2,\"pr\":120,\"dp\":60,\"tag_id\":0,\"pa\":\"\",\"pac\":0,\"ruid\":1,\"iddfrp\":0}]"
@@ -20326,7 +20326,7 @@
                       "pet_id": 5443,
                       "clinic_id": 1,
                       "status": "save",
-                      "create_date": "2026-11-30 10:00:00",
+                      "invoice_date": "2026-11-30 10:00:00",
                       "amount": 200,
                       "description": "Счёт за две услуги",
                       "goods": [
