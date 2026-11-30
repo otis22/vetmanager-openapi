@@ -251,7 +251,6 @@
 <section class="faq-card" id="fiscal-vat-codes" aria-labelledby="fiscal-vat-codes-heading">
   <h2 id="fiscal-vat-codes-heading">13. Как расшифровать коды НДС в фискальных чеках?</h2>
   <p>В ответе <code>GET /rest/api/fiscalRegisterData/{ID}</code> разберите JSON-строку <code>data.FiscalRegisterData.data</code>. В списке разберите поле <code>data</code> нужной записи.</p>
-  <p>Таблицы ниже относятся к чекам Беларуси и России. В украинской интеграции Checkbox значение <code>taxSystem</code> используется как код налога из настроек Checkbox. Для ставки в фискализированном чеке сверяйтесь с данными Checkbox.</p>
   <ul>
     <li>Для оплаты (<code>paymentRun</code>) в чеках Беларуси и России код НДС каждой позиции находится в <code>goods[].tax_type_number</code>. В этой записи также могут быть общие коды ставок <code>taxTypeNumber</code> и <code>taxTypeNumberTen</code>. Для НДС конкретной позиции используйте код из самой позиции.</li>
     <li>Для возврата (<code>paymentRollback</code>), если <code>lastInvoice</code> содержит JSON исходного чека, его можно разобрать отдельно и прочитать НДС исходных позиций.</li>
@@ -290,6 +289,11 @@
     </tbody>
   </table></div>
   <p>Код <code>3</code> в белорусском чеке означает НДС 20%. В российской таблице НДС 20% соответствует коду <code>7</code>, а расчётная ставка 20/120 — коду <code>8</code>.</p>
+  <h3 id="fiscal-vat-ukraine">Украина (Checkbox)</h3>
+  <p>Ветменеджер передаёт налог в Checkbox по коду <code>taxSystem</code> из данных операции. Коды настраиваются в кабинете Checkbox в разделе «Податкові ставки». Значение кода зависит от настроек организации.</p>
+  <p>Чтобы узнать ставку, найдите в Checkbox налог, у которого <code>code</code> равен значению <code>taxSystem</code>. Поле <code>rate</code> содержит процент, <code>label</code> — название налоговой группы, а <code>no_vat</code> указывает режим без НДС. Например, если для кода <code>6</code> в кабинете настроено <code>rate: 20</code>, то <code>taxSystem: 6</code> соответствует НДС 20% в этой организации.</p>
+  <p>Для уже выданного чека сверяйтесь с налоговыми данными самого чека Checkbox. Для успешно обработанной записи оплаты Ветменеджер хранит ID чека Checkbox в <code>fiscal_sign</code>.</p>
+  <p class="faq-links"><a href="https://wiki.checkbox.ua/portal/tax">Настройка ставок в Checkbox</a> · <a href="https://wiki.checkbox.ua/api/receipts">Спецификация чеков Checkbox</a></p>
   <p class="faq-links"><a href="./index.html#/Fiscal%20Register%20Data/get_rest_api_fiscalRegisterData_ID">Открыть метод в Swagger →</a></p>
   <a class="faq-top" href="#questions">К списку вопросов ↑</a>
 </section>
