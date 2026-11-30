@@ -14640,7 +14640,7 @@ paths:
   /rest/api/invoice/createinvoice:
     post:
       summary: Создать счёт
-      description: Создаёт новый счёт с товарами, услугами или комбинациями. Поле invoice_data.doctor_id задаёт ответственного врача, а creator_id в ответе содержит ID автора. Чтобы указать автора, передайте ID сотрудника в поле user_id верхнего уровня. Сервер запишет этот ID в creator_id. Например, если администратор создаёт счёт за приём врача, администратор записывается автором, а выбранный врач остаётся ответственным. Правила заполнения полей и расчёта сумм приведены в схемах запроса и ответа.
+      description: Создаёт счёт с товарами, услугами или комбинациями. Возвращает ID созданного счёта и сохранённую сумму.
       tags:
       - Invoice
       operationId: post_rest_api_invoice_createinvoice
@@ -14650,6 +14650,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/createinvoice'
+            example:
+              user_id: 1
+              invoice_data:
+                doctor_id: 1
+                client_id: 5647
+                pet_id: 5443
+                clinic_id: 1
+                status: save
+                create_date: '2026-11-30 10:00:00'
+                amount: 200
+                description: 'Счёт за две услуги'
+                goods: '[{"id":"11119_6665_0","cnt":1,"pr":80,"dp":80,"tag_id":0,"pa":"","pac":0,"ruid":1,"iddfrp":0},{"id":"11121_6667_0","cnt":2,"pr":120,"dp":60,"tag_id":0,"pa":"","pac":0,"ruid":1,"iddfrp":0}]'
       responses:
         '201':
           description: Счёт создан при success=true. Поля результата описаны в схеме ответа.
@@ -14782,22 +14794,16 @@ paths:
                 messages: ''
                 data:
                   invoice:
-                    invoice_id: 3615
-                    clinic_id: 1
-                    client_id: 19441
-                    pet_id: 19817
-                    creator_id: 1
                     doctor_id: 1
-                    description: BT-14451 public API check
-                    invoice_date: '2026-10-27 10:30:00'
+                    client_id: 5647
+                    pet_id: 5443
+                    clinic_id: 1
                     status: save
-                    amount: 80
-                    paid_amount: 0
-                    percent: 0
-                    night: 0
-                    call: 0
+                    create_date: '2026-11-30 10:00:00'
+                    amount: 200
+                    description: 'Счёт за две услуги'
                     goods:
-                    - id: '36760_337982_0'
+                    - id: '11119_6665_0'
                       cnt: 1
                       pr: 80
                       dp: 80
@@ -14806,6 +14812,34 @@ paths:
                       pac: 0
                       ruid: 1
                       iddfrp: 0
+                      dsc: 0
+                      di: 0
+                      fdd: 0
+                      fdp: 0
+                      fid: 0
+                      fip: 0
+                      dt: null
+                    - id: '11121_6667_0'
+                      cnt: 2
+                      pr: 120
+                      dp: 60
+                      tag_id: 0
+                      pa: ''
+                      pac: 0
+                      ruid: 1
+                      iddfrp: 0
+                      dsc: 0
+                      di: 0
+                      fdd: 0
+                      fdp: 0
+                      fid: 0
+                      fip: 0
+                      dt: null
+                    night: 0
+                    call: 0
+                    creator_id: 1
+                    invoice_id: 2979
+                    paid_amount: 0
       x-reconciliation:
         presentIn:
         - openapi
