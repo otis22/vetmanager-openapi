@@ -230,6 +230,42 @@
                   }
                 }
               }
+            },
+            "example": {
+              "success": true,
+              "message": "Records Retrieved Successfully",
+              "data": {
+                "totalCount": 3,
+                "fiscalRegisterData": [
+                  {
+                    "id": 23,
+                    "status": "exec",
+                    "event_name": "paymentRun",
+                    "data": "{\"taxSystem\":1,\"taxTypeNumberTen\":7,\"goods\":[{\"good_title\":\"Услуга\",\"quantity\":1,\"price\":80,\"cost\":80,\"tax_type_number\":7}]}",
+                    "invoice_id_real": 3017,
+                    "fiscal_sign": "1234567890",
+                    "payment_id": 0
+                  },
+                  {
+                    "id": 25,
+                    "status": "error",
+                    "event_name": "paymentRun",
+                    "data": "{\"taxSystem\":1,\"taxTypeNumberTen\":7,\"goods\":[{\"good_title\":\"Услуга\",\"quantity\":1,\"price\":80,\"cost\":80,\"tax_type_number\":7}]}",
+                    "invoice_id_real": 3017,
+                    "fiscal_sign": "",
+                    "payment_id": 0
+                  },
+                  {
+                    "id": 27,
+                    "status": "exec",
+                    "event_name": "paymentRun",
+                    "data": "{\"taxSystem\":1,\"taxTypeNumberTen\":7,\"goods\":[{\"good_title\":\"Услуга\",\"quantity\":1,\"price\":120,\"cost\":120,\"tax_type_number\":7}]}",
+                    "invoice_id_real": 3017,
+                    "fiscal_sign": "1234567891",
+                    "payment_id": 0
+                  }
+                ]
+              }
             }
           }
         }
@@ -2912,7 +2948,7 @@
           },
           "status": {
             "type": "string",
-            "description": "save — записан, sended — отправлен, error — ошибка, exec — выполнен, canceled — отменен, double — повтор, in_queue — в очереди.",
+            "description": "Состояние фискальной операции.\n\n- `save` — запись сохранена и ожидает отправки.\n- `in_queue` — запись поставлена в очередь на обработку.\n- `sended` — запись отправлена на обработку.\n- `exec` — операция выполнена.\n- `error` — при обработке произошла ошибка.\n- `canceled` — операция отменена.\n- `double` — запись определена как повторная.",
             "enum": [
               "save",
               "sended",
@@ -2940,7 +2976,7 @@
           },
           "data": {
             "type": "string",
-            "description": "JSON-строка с данными операции. Для оплаты внутри есть taxSystem (номер системы налогообложения), taxTypeNumber (код ставки НДС) и goods (строки чека)."
+            "description": "JSON-строка с данными операции. После разбора данных чека оплаты код системы налогообложения доступен в taxSystem, а код НДС позиции — в goods[].tax_type_number. В данных оплаты может быть taxTypeNumberTen. Набор полей зависит от операции."
           },
           "invoice_id_real": {
             "type": "integer",
@@ -18026,7 +18062,7 @@
           "Fiscal Register Data"
         ],
         "operationId": "get_rest_api_fiscalRegisterData",
-        "description": "data.fiscalRegisterData — массив. У каждой записи есть hash, invoice_id и карточка регистратора.",
+        "description": "Возвращает фискальные записи по счёту. Для поиска укажите ID счёта в фильтре `invoice_id_real`. Пример заполнения есть в параметре `filter`.\n\n**Как выбрать чек**\n\n- **Оплата:** `event_name = paymentRun`, `status = exec` и заполненный `fiscal_sign`.\n- **Возврат:** ищите записи с `event_name = paymentRollback`.\n- **Несколько чеков:** по одному счёту может быть несколько успешных записей. Если известен ID платежа, выберите запись, у которой `payment_id` равен этому ID.\n\nЗаписи находятся в `data.fiscalRegisterData`. Общее число совпадений возвращается в `data.totalCount`. Для чтения отдельного чека используйте `id` записи.",
         "parameters": [
           {
             "$ref": "#/components/parameters/limit"
@@ -18038,7 +18074,13 @@
             "$ref": "#/components/parameters/sort"
           },
           {
-            "$ref": "#/components/parameters/filter"
+            "name": "filter",
+            "in": "query",
+            "description": "JSON-строка с условиями поиска. В примере замените 3017 на ID нужного счёта.",
+            "schema": {
+              "type": "string",
+              "example": "[{\"property\":\"invoice_id_real\",\"value\":3017,\"operator\":\"=\"}]"
+            }
           }
         ],
         "responses": {
@@ -18085,7 +18127,7 @@
           "Fiscal Register Data"
         ],
         "operationId": "get_rest_api_fiscalRegisterData_ID",
-        "description": "Одна запись в data.FiscalRegisterData. В ней нет hash, invoice_id и регистратора. message и totalCount в этом ответе нет. Если записи нет, ответ 404.",
+        "description": "Передайте ID фискальной записи из списка. Ответ содержит объект `data.FiscalRegisterData` с заглавной F. В карточке отсутствуют `hash`, `invoice_id` и `register`. Поле `data` внутри записи — JSON-строка. После разбора берите код НДС каждой позиции из `goods[].tax_type_number`. `taxSystem` содержит код системы налогообложения. Если запись отсутствует, API возвращает HTTP 404.",
         "parameters": [
           {
             "name": "ID",
@@ -18116,9 +18158,26 @@
                       }
                     }
                   }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "FiscalRegisterData": {
+                      "id": 23,
+                      "status": "exec",
+                      "event_name": "paymentRun",
+                      "data": "{\"taxSystem\":1,\"taxTypeNumberTen\":7,\"goods\":[{\"good_title\":\"Услуга\",\"quantity\":1,\"price\":80,\"cost\":80,\"tax_type_number\":7}]}",
+                      "invoice_id_real": 3017,
+                      "fiscal_sign": "1234567890",
+                      "payment_id": 0
+                    }
+                  }
                 }
               }
             }
+          },
+          "404": {
+            "description": "Фискальная запись не найдена."
           }
         },
         "x-reconciliation": {
@@ -20332,7 +20391,7 @@
     "/rest/api/invoice/payinvoice": {
       "post": {
         "summary": "Оплатить счёт (на тестировании)",
-        "description": "Проводит счёт и принимает оплату. Передайте REST-ключ клиники в заголовке X-REST-API-KEY. Сервер выбирает доступную сотруднику кассу в указанном филиале. Сохранённая касса используется, пока сотруднику доступна оплата через неё. Для кассы СБП платёж проводится безналично. Поле data.invoice.payment_status показывает состояние оплаты после операции. Повтор частичного платежа учитывается как новое поступление. Повтор запроса по полностью оплаченному счёту возвращает HTTP 409.",
+        "description": "Проводит счёт и принимает оплату. Сервер выбирает доступную сотруднику кассу в указанном филиале. Сохранённая касса используется, пока сотруднику доступна оплата через неё. Для кассы СБП платёж проводится безналично. Поле data.invoice.payment_status показывает состояние оплаты после операции. Повтор частичного платежа учитывается как новое поступление. Повтор запроса по полностью оплаченному счёту возвращает HTTP 409.",
         "tags": [
           "Invoice"
         ],
