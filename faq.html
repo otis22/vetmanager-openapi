@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="12 ответов об API VetManager: доступ, номера счетов, цены, задачи, фильтры, вебхуки и приёмы.">
+  <meta name="description" content="13 ответов об API VetManager: доступ, номера счетов, цены, задачи, фильтры, вебхуки и приёмы.">
   <title>FAQ по API — VetManager</title>
   <link rel="stylesheet" href="dist/swagger-custom.css">
   <link rel="icon" type="image/png" href="dist/favicon-32x32.png" sizes="32x32">
@@ -16,8 +16,8 @@
   <main class="faq-content">
     <p class="faq-label">Руководство для интеграторов</p>
     <h1 id="questions">FAQ по API</h1>
-    <p class="faq-intro">12 частых вопросов об интеграции с VetManager: короткие ответы, примеры запросов и ограничения.</p>
-<nav class="faq-toc faq-card" aria-label="Вопросы FAQ"><h2>Вопросы</h2><ol><li><a href="#document-number">Как сопоставить ID счёта и его номер?</a></li><li><a href="#laboratory">Есть ли API Лаборатории?</a></li><li><a href="#tasks">Есть ли API задач и плановых звонков?</a></li><li><a href="#test-access">Как получить тестовый доступ?</a></li><li><a href="#clinic-prices">Как получить цены по филиалам?</a></li><li><a href="#keys">Чем отличаются REST-ключ и сервисный ключ?</a></li><li><a href="#pagination">Почему возвращается только 100 записей?</a></li><li><a href="#combinations">Как определить позиции комбинации в счёте?</a></li><li><a href="#files">Как получить файлы клиента или питомца?</a></li><li><a href="#filter-sort">Как правильно передать filter и sort?</a></li><li><a href="#webhooks">Почему не приходят вебхуки?</a></li><li><a href="#admission-status">Как работают status и confirmation у Admission?</a></li></ol></nav><section class="faq-card" id="document-number" aria-labelledby="document-number-heading"><h2 id="document-number-heading">1. Как сопоставить ID счёта и его номер?</h2><p>Используйте <code>documentNumber</code>. В записи нумерации <code>id</code> — ID самой записи, <code>document_id</code> — ID счёта, <code>document_number</code> — отображаемый номер. ID позиции <code>invoiceDocument.id</code> тоже отличается от ID счёта.</p><p>Найти номер по ID счёта (замените 123 ID своего тестового счёта):</p><pre tabindex="0"><code>curl --get &quot;$VM_URL/rest/api/documentNumber&quot; \
+    <p class="faq-intro">13 частых вопросов об интеграции с VetManager: короткие ответы, примеры запросов и ограничения.</p>
+<nav class="faq-toc faq-card" aria-label="Вопросы FAQ"><h2>Вопросы</h2><ol><li><a href="#document-number">Как сопоставить ID счёта и его номер?</a></li><li><a href="#laboratory">Есть ли API Лаборатории?</a></li><li><a href="#tasks">Есть ли API задач и плановых звонков?</a></li><li><a href="#test-access">Как получить тестовый доступ?</a></li><li><a href="#clinic-prices">Как получить цены по филиалам?</a></li><li><a href="#keys">Чем отличаются REST-ключ и сервисный ключ?</a></li><li><a href="#pagination">Почему возвращается только 100 записей?</a></li><li><a href="#combinations">Как определить позиции комбинации в счёте?</a></li><li><a href="#files">Как получить файлы клиента или питомца?</a></li><li><a href="#filter-sort">Как правильно передать filter и sort?</a></li><li><a href="#webhooks">Почему не приходят вебхуки?</a></li><li><a href="#admission-status">Как работают status и confirmation у Admission?</a></li><li><a href="#fiscal-vat-codes">Как расшифровать коды НДС в фискальных чеках?</a></li></ol></nav><section class="faq-card" id="document-number" aria-labelledby="document-number-heading"><h2 id="document-number-heading">1. Как сопоставить ID счёта и его номер?</h2><p>Используйте <code>documentNumber</code>. В записи нумерации <code>id</code> — ID самой записи, <code>document_id</code> — ID счёта, <code>document_number</code> — отображаемый номер. ID позиции <code>invoiceDocument.id</code> тоже отличается от ID счёта.</p><p>Найти номер по ID счёта (замените 123 ID своего тестового счёта):</p><pre tabindex="0"><code>curl --get &quot;$VM_URL/rest/api/documentNumber&quot; \
   -H &quot;X-REST-API-KEY: $VM_API_KEY&quot; \
   --data-urlencode &#x27;filter=[{&quot;property&quot;:&quot;document_type&quot;,&quot;value&quot;:&quot;invoice&quot;,&quot;operator&quot;:&quot;=&quot;},{&quot;property&quot;:&quot;document_id&quot;,&quot;value&quot;:123,&quot;operator&quot;:&quot;=&quot;}]&#x27;</code></pre><p>Обратный поиск по полному номеру, включая префиксы и разделители:</p><pre tabindex="0"><code>curl --get &quot;$VM_URL/rest/api/documentNumber&quot; \
   -H &quot;X-REST-API-KEY: $VM_API_KEY&quot; \
@@ -236,6 +236,51 @@
   -H &quot;X-REST-API-KEY: $VM_API_KEY&quot; \
   -H &#x27;Content-Type: application/json&#x27; \
   --data &#x27;{&quot;id&quot;:123,&quot;user_id&quot;:10,&quot;client_id&quot;:20,&quot;patient_id&quot;:30,&quot;admission_date&quot;:&quot;2026-12-15 10:00:00&quot;,&quot;admission_type&quot;:1,&quot;clinic_id&quot;:1}&#x27;</code></pre><p>Проверяйте <code>success</code> даже при HTTP 201, затем повторно прочитайте приём. При переносе через PUT передавайте <code>start</code> и <code>end</code> по контракту метода. Значение <code>confirmation=cancelled</code> само по себе не заменяет операцию отмены приёма. Время согласуйте с часовым поясом клиники.</p><p class="faq-links"><a href="./index.html#/Admission/post_rest_api_admission_confirmAdmission">Открыть метод в Swagger →</a></p><a class="faq-top" href="#questions">К списку вопросов ↑</a></section>
+<section class="faq-card" id="fiscal-vat-codes" aria-labelledby="fiscal-vat-codes-heading">
+  <h2 id="fiscal-vat-codes-heading">13. Как расшифровать коды НДС в фискальных чеках?</h2>
+  <p>В ответе <code>GET /rest/api/fiscalRegisterData/{ID}</code> разберите JSON-строку <code>data.FiscalRegisterData.data</code>. В списке разберите поле <code>data</code> нужной записи.</p>
+  <p>Таблицы ниже относятся к чекам Беларуси и России. В украинской интеграции Checkbox значение <code>taxSystem</code> используется как код налога из настроек Checkbox. Для ставки в фискализированном чеке сверяйтесь с данными Checkbox.</p>
+  <ul>
+    <li>Для оплаты (<code>paymentRun</code>) в чеках Беларуси и России код НДС каждой позиции находится в <code>goods[].tax_type_number</code>. В этой записи также могут быть общие коды ставок <code>taxTypeNumber</code> и <code>taxTypeNumberTen</code>. Для НДС конкретной позиции используйте код из самой позиции.</li>
+    <li>Для возврата (<code>paymentRollback</code>), если <code>lastInvoice</code> содержит JSON исходного чека, его можно разобрать отдельно и прочитать НДС исходных позиций.</li>
+    <li>В записи коррекции (<code>correction</code>) <code>taxTypeNumber</code> может содержать значение <code>taxSystem</code>. Для этого поля таблицы ставок НДС не применяются.</li>
+  </ul>
+  <p>В описанных ниже таблицах приведены коды ставок НДС. Поле <code>taxSystem</code> в чеках Беларуси и России используется для кода системы налогообложения.</p>
+  <h3>Беларусь</h3>
+  <div class="faq-table-wrap"><table>
+    <thead><tr><th scope="col">Код</th><th scope="col">Ставка</th></tr></thead>
+    <tbody>
+      <tr><td><code>-1</code></td><td>Без НДС</td></tr>
+      <tr><td><code>1</code></td><td>НДС 0%</td></tr>
+      <tr><td><code>2</code></td><td>НДС 10%</td></tr>
+      <tr><td><code>3</code></td><td>НДС 20%</td></tr>
+      <tr><td><code>4</code></td><td>НДС 25%</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Россия</h3>
+  <div class="faq-table-wrap"><table>
+    <thead><tr><th scope="col">Код</th><th scope="col">Ставка</th></tr></thead>
+    <tbody>
+      <tr><td><code>1</code></td><td>НДС 18%</td></tr>
+      <tr><td><code>2</code></td><td>НДС 10%</td></tr>
+      <tr><td><code>3</code></td><td>НДС расчётный 18/118</td></tr>
+      <tr><td><code>4</code></td><td>НДС расчётный 10/110</td></tr>
+      <tr><td><code>5</code></td><td>НДС 0%</td></tr>
+      <tr><td><code>6</code></td><td>НДС не облагается</td></tr>
+      <tr><td><code>7</code></td><td>НДС 20%</td></tr>
+      <tr><td><code>8</code></td><td>НДС расчётный 20/120</td></tr>
+      <tr><td><code>9</code></td><td>НДС 5%</td></tr>
+      <tr><td><code>10</code></td><td>НДС расчётный 5/105</td></tr>
+      <tr><td><code>11</code></td><td>НДС 7%</td></tr>
+      <tr><td><code>12</code></td><td>НДС расчётный 7/107</td></tr>
+      <tr><td><code>13</code></td><td>НДС 22%</td></tr>
+      <tr><td><code>14</code></td><td>НДС расчётный 22/122</td></tr>
+    </tbody>
+  </table></div>
+  <p>Код <code>3</code> в белорусском чеке означает НДС 20%. В российской таблице НДС 20% соответствует коду <code>7</code>, а расчётная ставка 20/120 — коду <code>8</code>.</p>
+  <p class="faq-links"><a href="./index.html#/Fiscal%20Register%20Data/get_rest_api_fiscalRegisterData_ID">Открыть метод в Swagger →</a></p>
+  <a class="faq-top" href="#questions">К списку вопросов ↑</a>
+</section>
   </main>
 </body>
 </html>

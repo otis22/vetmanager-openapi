@@ -2273,8 +2273,18 @@ components:
           - in_queue
         event_name:
           type: string
-          description: >-
-            Операция. balance — баланс, paymentRun — оплата, paymentRollback — возврат оплаты, smenaStart — открытие смены, smenaEnd — закрытие смены, customReport — X-отчет, cashIncome — внесение, cashOutcome — изъятие, correction — коррекция.
+          description: |-
+            Тип фискальной операции.
+
+            - `balance` — операция с авансом клиента.
+            - `paymentRun` — оплата счёта.
+            - `paymentRollback` — возврат оплаты.
+            - `smenaStart` — открытие кассовой смены.
+            - `smenaEnd` — закрытие кассовой смены.
+            - `customReport` — X-отчёт по смене.
+            - `cashIncome` — внесение наличных в кассу.
+            - `cashOutcome` — изъятие наличных из кассы.
+            - `correction` — чек коррекции.
           enum:
           - balance
           - paymentRun
@@ -2287,8 +2297,7 @@ components:
           - correction
         data:
           type: string
-          description: >-
-            JSON-строка с данными операции. После разбора данных чека оплаты код системы налогообложения доступен в taxSystem, а код НДС позиции — в goods[].tax_type_number. В данных оплаты может быть taxTypeNumberTen. Набор полей зависит от операции.
+          description: JSON-строка с данными фискальной операции. Правила чтения полей НДС зависят от типа регистратора.
         invoice_id_real:
           type: integer
           description: Id счета в программе.
@@ -13246,6 +13255,8 @@ paths:
         - **Несколько чеков:** по одному счёту может быть несколько успешных записей. Если известен ID платежа, выберите запись, у которой `payment_id` равен этому ID.
 
         Записи находятся в `data.fiscalRegisterData`. Общее число совпадений возвращается в `data.totalCount`. Для чтения отдельного чека используйте `id` записи.
+
+        [Коды НДС в фискальных чеках](./faq.html#fiscal-vat-codes)
       parameters:
       - $ref: '#/components/parameters/limit'
       - $ref: '#/components/parameters/offset'
@@ -13286,7 +13297,9 @@ paths:
       - Fiscal Register Data
       operationId: get_rest_api_fiscalRegisterData_ID
       description: |-
-        Передайте ID фискальной записи из списка. Ответ содержит объект `data.FiscalRegisterData` с заглавной F. В карточке отсутствуют `hash`, `invoice_id` и `register`. Поле `data` внутри записи — JSON-строка. После разбора берите код НДС каждой позиции из `goods[].tax_type_number`. `taxSystem` содержит код системы налогообложения. Если запись отсутствует, API возвращает HTTP 404.
+        Передайте ID фискальной записи из списка. Ответ содержит объект `data.FiscalRegisterData` с заглавной F. В карточке отсутствуют `hash`, `invoice_id` и `register`. Поле `data` внутри записи — JSON-строка. Если запись отсутствует, API возвращает HTTP 404.
+
+        [Коды НДС в фискальных чеках](./faq.html#fiscal-vat-codes)
       parameters:
       - name: ID
         in: path

@@ -2961,7 +2961,7 @@
           },
           "event_name": {
             "type": "string",
-            "description": "Операция. balance — баланс, paymentRun — оплата, paymentRollback — возврат оплаты, smenaStart — открытие смены, smenaEnd — закрытие смены, customReport — X-отчет, cashIncome — внесение, cashOutcome — изъятие, correction — коррекция.",
+            "description": "Тип фискальной операции.\n\n- `balance` — операция с авансом клиента.\n- `paymentRun` — оплата счёта.\n- `paymentRollback` — возврат оплаты.\n- `smenaStart` — открытие кассовой смены.\n- `smenaEnd` — закрытие кассовой смены.\n- `customReport` — X-отчёт по смене.\n- `cashIncome` — внесение наличных в кассу.\n- `cashOutcome` — изъятие наличных из кассы.\n- `correction` — чек коррекции.",
             "enum": [
               "balance",
               "paymentRun",
@@ -2976,7 +2976,7 @@
           },
           "data": {
             "type": "string",
-            "description": "JSON-строка с данными операции. После разбора данных чека оплаты код системы налогообложения доступен в taxSystem, а код НДС позиции — в goods[].tax_type_number. В данных оплаты может быть taxTypeNumberTen. Набор полей зависит от операции."
+            "description": "JSON-строка с данными фискальной операции. Правила чтения полей НДС зависят от типа регистратора."
           },
           "invoice_id_real": {
             "type": "integer",
@@ -18062,7 +18062,7 @@
           "Fiscal Register Data"
         ],
         "operationId": "get_rest_api_fiscalRegisterData",
-        "description": "Возвращает фискальные записи по счёту. Для поиска укажите ID счёта в фильтре `invoice_id_real`. Пример заполнения есть в параметре `filter`.\n\n**Как выбрать чек**\n\n- **Оплата:** `event_name = paymentRun`, `status = exec` и заполненный `fiscal_sign`.\n- **Возврат:** ищите записи с `event_name = paymentRollback`.\n- **Несколько чеков:** по одному счёту может быть несколько успешных записей. Если известен ID платежа, выберите запись, у которой `payment_id` равен этому ID.\n\nЗаписи находятся в `data.fiscalRegisterData`. Общее число совпадений возвращается в `data.totalCount`. Для чтения отдельного чека используйте `id` записи.",
+        "description": "Возвращает фискальные записи по счёту. Для поиска укажите ID счёта в фильтре `invoice_id_real`. Пример заполнения есть в параметре `filter`.\n\n**Как выбрать чек**\n\n- **Оплата:** `event_name = paymentRun`, `status = exec` и заполненный `fiscal_sign`.\n- **Возврат:** ищите записи с `event_name = paymentRollback`.\n- **Несколько чеков:** по одному счёту может быть несколько успешных записей. Если известен ID платежа, выберите запись, у которой `payment_id` равен этому ID.\n\nЗаписи находятся в `data.fiscalRegisterData`. Общее число совпадений возвращается в `data.totalCount`. Для чтения отдельного чека используйте `id` записи.\n\n[Коды НДС в фискальных чеках](./faq.html#fiscal-vat-codes)",
         "parameters": [
           {
             "$ref": "#/components/parameters/limit"
@@ -18127,7 +18127,7 @@
           "Fiscal Register Data"
         ],
         "operationId": "get_rest_api_fiscalRegisterData_ID",
-        "description": "Передайте ID фискальной записи из списка. Ответ содержит объект `data.FiscalRegisterData` с заглавной F. В карточке отсутствуют `hash`, `invoice_id` и `register`. Поле `data` внутри записи — JSON-строка. После разбора берите код НДС каждой позиции из `goods[].tax_type_number`. `taxSystem` содержит код системы налогообложения. Если запись отсутствует, API возвращает HTTP 404.",
+        "description": "Передайте ID фискальной записи из списка. Ответ содержит объект `data.FiscalRegisterData` с заглавной F. В карточке отсутствуют `hash`, `invoice_id` и `register`. Поле `data` внутри записи — JSON-строка. Если запись отсутствует, API возвращает HTTP 404.\n\n[Коды НДС в фискальных чеках](./faq.html#fiscal-vat-codes)",
         "parameters": [
           {
             "name": "ID",
