@@ -82,9 +82,15 @@ components:
         application/x-www-form-urlencoded:
           schema:
             $ref: '#/components/schemas/RestListParameters'
+          example:
+            filter: '[{"property":"id","operator":"in","value":[101,205,308]}]'
+            limit: 10
         multipart/form-data:
           schema:
             $ref: '#/components/schemas/RestListParameters'
+          example:
+            filter: '[{"property":"id","operator":"in","value":[101,205,308]}]'
+            limit: 10
   responses:
     FiscalRegisterList:
       description: Список регистраторов.
