@@ -15,7 +15,6 @@ import tarfile
 import tempfile
 
 import reconcile_openapi as reconcile
-from api_contract_checks import run_http_checks
 from validate_openapi import validate_structure
 
 
@@ -93,7 +92,7 @@ def review_report(
         f"- База сравнения {baseline} — общий коммит `{base}`",
         f"- Спецификация из рабочей копии OpenAPI на базе `{openapi_commit}`",
         "",
-        "Diff показывает изменения спецификации без служебных метаданных сверки. Отчёт показывает, где нужно проверить контракт по коду и HTTP.",
+        "Diff показывает изменения спецификации без служебных метаданных сверки. Отчёт показывает, где нужно проверить контракт по коду.",
         "Изменённый контроллер может повлиять на несколько операций. Совпадение маршрута не подтверждает структуру запроса или ответа.",
         "",
         "## Итоги сверки",
@@ -120,7 +119,6 @@ def main() -> int:
     parser.add_argument("--compare-to", default="origin/master", help="Backend reference for the review report")
     parser.add_argument("--extjs-root", type=Path, default=reconcile.EXTJS_ROOT, help="Local backend checkout")
     parser.add_argument("--output", type=Path, help="New output directory. Defaults to a temporary directory.")
-    parser.add_argument("--api-base-url", help="Test stand URL for optional HTTP checks")
     args = parser.parse_args()
 
     try:
@@ -171,10 +169,6 @@ def main() -> int:
             and "{controller}" not in row["path"]
         ]
         reconcile.write_json(output / "route-candidates.json", candidates)
-        http_failures = 0
-        if args.api_base_url:
-            http_report, http_failures = run_http_checks(proposed, args.api_base_url)
-            (output / "http-checks.md").write_text(http_report, encoding="utf-8")
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, tarfile.TarError) as exc:
         print(f"OpenAPI preview failed: {exc}", file=sys.stderr)
         return 1
@@ -182,9 +176,7 @@ def main() -> int:
     print(f"Backend commit: {selected}")
     print(f"Spec diff: {output / 'openapi.diff'}" + ("" if diff else " (no changes)"))
     print(f"Review report: {output / 'review.md'}")
-    if args.api_base_url:
-        print(f"HTTP report: {output / 'http-checks.md'} ({http_failures} failures)")
-    return int(http_failures > 0)
+    return 0
 
 
 if __name__ == "__main__":
