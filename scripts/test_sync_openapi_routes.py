@@ -1,0 +1,66 @@
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import sync_openapi_routes as job
+
+
+class SyncRouteFieldsTest(unittest.TestCase):
+    path = "/rest/api/example/{ID}"
+    route = {"method": "GET", "path": "/rest/api/example/{id}"}
+
+    def setUp(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        self.artifact = directory / "routes.json"
+        self.spec_json = directory / "openapi.json"
+        self.spec_yaml = directory / "openapi.yaml"
+        exclusions = directory / "excluded_routes.md"
+        exclusions.touch()
+        self.enterContext(patch.multiple(
+            job.reconcile, OPENAPI_JSON=self.spec_json, OPENAPI_YAML=self.spec_yaml,
+            EXCLUDED_ROUTES_FILE=exclusions,
+        ))
+        self.enterContext(patch.dict(os.environ, {
+            "VETMANAGER_DEVTR6_BASE_URL": "https://demo.example.test",
+            "VETMANAGER_REST_API_KEY": "test-key",
+        }))
+        self.enterContext(patch.object(job, "check_demo", return_value=True))
+        spec = {
+            "openapi": "3.0.0",
+            "info": {"title": "OpenAPI sync test"},
+            "paths": {
+                "/rest/api/example": {"get": job.new_operation("GET", "/rest/api/example", [])},
+                self.path: {"get": job.new_operation("GET", self.path, ["publishedField"])},
+            },
+        }
+        job.reconcile.write_json(self.spec_json, spec)
+        job.reconcile.write_yaml(self.spec_yaml, spec)
+
+    def sync_route(self, route):
+        self.artifact.write_text(json.dumps({"routes": [route]}), encoding="utf-8")
+        job.sync(self.artifact)
+        spec = job.reconcile.read_json(self.spec_json)
+        self.assertEqual(spec, job.reconcile.yaml.safe_load(self.spec_yaml.read_text(encoding="utf-8")))
+        return spec["paths"][self.path]["get"]
+
+    def test_omitted_fields_preserve_published_metadata(self):
+        before = (self.spec_json.read_bytes(), self.spec_yaml.read_bytes())
+        operation = self.sync_route(self.route)
+        self.assertEqual(operation["x-vetmanager-route-fields"], ["publishedField"])
+        self.assertEqual(before, (self.spec_json.read_bytes(), self.spec_yaml.read_bytes()))
+
+    def test_explicit_fields_update_the_published_path(self):
+        operation = self.sync_route(dict(self.route, fields=["approvedField"]))
+        self.assertEqual(operation["x-vetmanager-route-fields"], ["approvedField"])
+        self.assertEqual(operation["parameters"][0]["name"], "ID")
+
+    def test_explicit_empty_fields_clear_published_metadata(self):
+        operation = self.sync_route(dict(self.route, fields=[]))
+        self.assertNotIn("x-vetmanager-route-fields", operation)
+
+    def test_null_fields_are_invalid(self):
+        with self.assertRaisesRegex(ValueError, "недопустимый маршрут или поле"):
+            self.sync_route(dict(self.route, fields=None))

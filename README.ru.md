@@ -134,3 +134,17 @@ Workflow `.github/workflows/update-swagger.yml` обновляет встрое�
 ```javascript
 url: "vetmanager_openapi_v6.yaml"
 ```
+
+## Автоматическое обновление спецификации
+
+Workflow `Sync Vetmanager OpenAPI` ежемесячно получает `routes.json` из артефакта GitLab,
+проверяет доступность API на демо-стенде и открывает PR, если изменились YAML и JSON.
+Его также можно запустить вручную через Actions.
+
+Для существующей операции синхронизация обновляет `x-vetmanager-route-fields`, если в
+`routes.json` передан ключ `fields`. При отсутствии ключа опубликованные поля сохраняются.
+Пустой массив `fields` явно очищает опубликованный список дополнительных полей.
+
+Для доступа к GitLab, демо-стенду и публикации PR нужны секреты `GITLAB_ROUTES_TOKEN`,
+`VETMANAGER_REST_API_KEY`, `OPENAPI_SYNC_PR_TOKEN` и переменная
+`VETMANAGER_DEVTR6_BASE_URL`. При ревью PR проверьте контракт новых операций.

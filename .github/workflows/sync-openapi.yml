@@ -1,0 +1,56 @@
+name: Sync Vetmanager OpenAPI
+
+on:
+  schedule:
+    - cron: '0 7 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-vetmanager-openapi
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyyaml
+      - name: Download routes from private GitLab CI
+        env:
+          GITLAB_ROUTES_TOKEN: ${{ secrets.GITLAB_ROUTES_TOKEN }}
+        run: |
+          test -n "$GITLAB_ROUTES_TOKEN"
+          curl --fail --silent --show-error --location --proto-redir '=https' --max-time 60 \
+            --header "Authorization: Bearer $GITLAB_ROUTES_TOKEN" \
+            'https://gitlab.vetmanager.cloud/api/v4/projects/vetmanager%2Fvetmanager-extjs/jobs/artifacts/develop/raw/routes.json?job=export_openapi_routes' \
+            --output "$RUNNER_TEMP/routes.json"
+      - name: Reconcile and validate specification
+        env:
+          VETMANAGER_DEVTR6_BASE_URL: ${{ vars.VETMANAGER_DEVTR6_BASE_URL }}
+          VETMANAGER_REST_API_KEY: ${{ secrets.VETMANAGER_REST_API_KEY }}
+        run: |
+          python scripts/sync_openapi_routes.py "$RUNNER_TEMP/routes.json"
+          python scripts/validate_openapi.py
+      - name: Open or update the specification PR
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.OPENAPI_SYNC_PR_TOKEN }}
+          branch: automation/sync-openapi
+          delete-branch: true
+          add-paths: |
+            vetmanager_openapi_v6.yaml
+            vetmanager_openapi_v6.json
+          title: Update Vetmanager OpenAPI specification
+          commit-message: Update Vetmanager OpenAPI specification
+          body: Обновление по списку публичных маршрутов из GitLab CI и проверке демо-стенда.
