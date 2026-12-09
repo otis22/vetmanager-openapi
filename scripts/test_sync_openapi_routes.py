@@ -15,6 +15,7 @@ class SyncRouteFieldsTest(unittest.TestCase):
     def setUp(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
         self.artifact = directory / "routes.json"
+        self.summary = directory / "summary.md"
         self.spec_json = directory / "openapi.json"
         self.spec_yaml = directory / "openapi.yaml"
         exclusions = directory / "excluded_routes.md"
@@ -24,6 +25,7 @@ class SyncRouteFieldsTest(unittest.TestCase):
             EXCLUDED_ROUTES_FILE=exclusions,
         ))
         self.enterContext(patch.dict(os.environ, {
+            "GITHUB_STEP_SUMMARY": str(self.summary),
             "VETMANAGER_DEVTR6_BASE_URL": "https://demo.example.test",
             "VETMANAGER_REST_API_KEY": "test-key",
         }))
@@ -50,6 +52,16 @@ class SyncRouteFieldsTest(unittest.TestCase):
         before = (self.spec_json.read_bytes(), self.spec_yaml.read_bytes())
         operation = self.sync_route(self.route)
         self.assertEqual(operation["x-vetmanager-route-fields"], ["publishedField"])
+        self.assertEqual(before, (self.spec_json.read_bytes(), self.spec_yaml.read_bytes()))
+
+    def test_missing_operation_is_reported_without_rewriting_spec(self):
+        before = (self.spec_json.read_bytes(), self.spec_yaml.read_bytes())
+
+        self.sync_route(dict(self.route, path="/rest/api/Example/{id}"))
+
+        summary = self.summary.read_text(encoding="utf-8")
+        self.assertIn("- <code>GET /rest/api/example</code>", summary)
+        self.assertNotIn("GET /rest/api/example/{id}", summary)
         self.assertEqual(before, (self.spec_json.read_bytes(), self.spec_yaml.read_bytes()))
 
     def test_explicit_fields_update_the_published_path(self):

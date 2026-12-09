@@ -3,6 +3,7 @@
 
 import argparse
 from hashlib import sha256
+from html import escape
 import json
 import os
 from pathlib import Path
@@ -51,6 +52,22 @@ def new_operation(method, path, fields):
     return operation
 
 
+def write_missing_operations_summary(known, exported_ids):
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary_path:
+        return
+
+    missing = sorted(key for key in known if reconcile.route_identity(key) not in exported_ids)
+    with Path(summary_path).open("a", encoding="utf-8") as summary:
+        summary.write("## Операции Swagger, отсутствующие в routes.json\n\n")
+        if not missing:
+            summary.write("Расхождений нет.\n")
+            return
+        summary.write("Проверьте эти операции вручную. Синхронизация сохранила их в спецификации.\n\n")
+        for key in missing:
+            summary.write(f"- <code>{escape(key)}</code>\n")
+
+
 def sync(routes_path):
     base_url = os.environ["VETMANAGER_DEVTR6_BASE_URL"].rstrip("/")
     demo_url = urlsplit(base_url)
@@ -78,6 +95,7 @@ def sync(routes_path):
         raise ValueError("Демо-стенд не подтвердил ни одного документированного GET")
 
     changed = False
+    exported_ids = set()
     for route in exported:
         method, path = route["method"], route["path"]
         fields = route.get("fields", [])
@@ -92,6 +110,7 @@ def sync(routes_path):
         fields = sorted(set(fields) - set(re.findall(r"\{([A-Za-z0-9_]+)\}", path)))
         key = reconcile.endpoint_key(method, path)
         identity = reconcile.route_identity(key)
+        exported_ids.add(identity)
         if identity in excluded_ids:
             continue
         if key in known:
@@ -113,6 +132,8 @@ def sync(routes_path):
         spec["paths"].setdefault(path, {})[method.lower()] = new_operation(method, path, fields)
         known_ids.add(identity)
         changed = True
+
+    write_missing_operations_summary(known, exported_ids)
 
     if changed:
         errors = []
