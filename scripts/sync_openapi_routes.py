@@ -52,23 +52,28 @@ def new_operation(method, path, fields):
     return operation
 
 
-def write_missing_operations_summary(known, exported_ids):
-    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if not summary_path:
-        return
+def write_summary(summary_path, added, updated, missing):
+    sections = (
+        ("Добавленные операции", added),
+        ("Операции с изменёнными полями", updated),
+        ("Операции Swagger, отсутствующие в routes.json", missing),
+    )
+    lines = []
+    for title, operations in sections:
+        lines.extend((f"## {title} ({len(operations)})", ""))
+        lines.extend(f"- <code>{escape(key)}</code>" for key in sorted(operations))
+        lines.append("")
+    if missing:
+        lines.append("Операции, отсутствующие в экспорте, сохранены до ручной проверки.")
+    summary = "\n".join(lines) + "\n"
+    if summary_path:
+        summary_path.write_text(summary, encoding="utf-8")
+    if step_summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(step_summary).open("a", encoding="utf-8") as output:
+            output.write(summary)
 
-    missing = sorted(key for key in known if reconcile.route_identity(key) not in exported_ids)
-    with Path(summary_path).open("a", encoding="utf-8") as summary:
-        summary.write("## Операции Swagger, отсутствующие в routes.json\n\n")
-        if not missing:
-            summary.write("Расхождений нет.\n")
-            return
-        summary.write("Проверьте эти операции вручную. Синхронизация сохранила их в спецификации.\n\n")
-        for key in missing:
-            summary.write(f"- <code>{escape(key)}</code>\n")
 
-
-def sync(routes_path):
+def sync(routes_path, summary_path=None):
     base_url = os.environ["VETMANAGER_DEVTR6_BASE_URL"].rstrip("/")
     demo_url = urlsplit(base_url)
     if demo_url.scheme != "https" or not demo_url.hostname or demo_url.username or demo_url.query or demo_url.fragment:
@@ -82,7 +87,7 @@ def sync(routes_path):
         raise ValueError("Исходные YAML и JSON OpenAPI различаются")
     excluded = reconcile.load_excluded_routes(reconcile.EXCLUDED_ROUTES_FILE)
     known = reconcile.collect_openapi(spec, "openapi")
-    known_ids = {reconcile.route_identity(key) for key in known}
+    known_by_identity = {reconcile.route_identity(key): key for key in known}
     excluded_ids = {reconcile.route_identity(key) for key in excluded}
     exported = reconcile.read_json(routes_path)["routes"]
     if not exported:
@@ -94,10 +99,11 @@ def sync(routes_path):
     if not any(check_demo(path, base_url, api_key) for path in demo_routes[:8]):
         raise ValueError("Демо-стенд не подтвердил ни одного документированного GET")
 
-    changed = False
+    added = {}
+    updated = set()
     exported_ids = set()
     for route in exported:
-        method, path = route["method"], route["path"]
+        method, path = route["method"].upper(), route["path"]
         fields = route.get("fields", [])
         if method.lower() not in reconcile.HTTP_METHODS or not re.fullmatch(
             r"/rest/api/(?:[A-Za-z0-9_-]+|\{[A-Za-z0-9_]+\})(?:/(?:[A-Za-z0-9_-]+|\{[A-Za-z0-9_]+\}))*",
@@ -113,29 +119,27 @@ def sync(routes_path):
         exported_ids.add(identity)
         if identity in excluded_ids:
             continue
-        if key in known:
+        published_key = key if key in known else known_by_identity.get(identity)
+        if published_key:
             if "fields" not in route:
                 continue
-            item = spec["paths"].get(known[key]["path"], {}).get(method.lower())
+            item = spec["paths"][known[published_key]["path"]][method.lower()]
             if item is not None and item.get("x-vetmanager-route-fields", []) != fields:
                 if fields:
                     item["x-vetmanager-route-fields"] = fields
                 else:
                     item.pop("x-vetmanager-route-fields", None)
-                changed = True
+                updated.add(published_key)
             continue
-        if identity in known_ids:
+        if identity in added:
             continue
         if method == "GET" and "{" not in path and not check_demo(path, base_url, api_key):
             print(f"Демо-стенд не подтвердил {method} {path}")
             continue
         spec["paths"].setdefault(path, {})[method.lower()] = new_operation(method, path, fields)
-        known_ids.add(identity)
-        changed = True
+        added[identity] = key
 
-    write_missing_operations_summary(known, exported_ids)
-
-    if changed:
+    if added or updated:
         errors = []
         validate_structure(spec, errors)
         if errors:
@@ -143,8 +147,13 @@ def sync(routes_path):
         reconcile.write_json(reconcile.OPENAPI_JSON, spec)
         reconcile.write_yaml(reconcile.OPENAPI_YAML, spec)
 
+    missing = [key for key in known if reconcile.route_identity(key) not in exported_ids]
+    write_summary(summary_path, added.values(), updated, missing)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("routes", type=Path)
-    sync(parser.parse_args().routes)
+    parser.add_argument("--summary", type=Path)
+    arguments = parser.parse_args()
+    sync(arguments.routes, arguments.summary)

@@ -69,6 +69,22 @@ class SyncRouteFieldsTest(unittest.TestCase):
         self.assertEqual(operation["x-vetmanager-route-fields"], ["approvedField"])
         self.assertEqual(operation["parameters"][0]["name"], "ID")
 
+    def test_pr_body_and_run_summary_list_added_updated_and_missing_operations(self):
+        body = self.artifact.with_name("pr.md")
+        self.artifact.write_text(json.dumps({"routes": [
+            dict(self.route, path="/rest/api/Example/{id}", fields=["approvedField"]),
+            {"method": "GET", "path": "/rest/api/newExample"},
+        ]}), encoding="utf-8")
+
+        job.sync(self.artifact, body)
+
+        report = body.read_text(encoding="utf-8")
+        self.assertEqual(report, self.summary.read_text(encoding="utf-8"))
+        self.assertIn("Добавленные операции (1)\n\n- <code>GET /rest/api/newExample</code>", report)
+        self.assertIn("Операции с изменёнными полями (1)\n\n- <code>GET /rest/api/example/{id}</code>", report)
+        self.assertIn("отсутствующие в routes.json (1)\n\n- <code>GET /rest/api/example</code>", report)
+        self.assertIn("/rest/api/example", job.reconcile.read_json(self.spec_json)["paths"])
+
     def test_explicit_empty_fields_clear_published_metadata(self):
         operation = self.sync_route(dict(self.route, fields=[]))
         self.assertNotIn("x-vetmanager-route-fields", operation)

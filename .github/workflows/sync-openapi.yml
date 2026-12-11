@@ -26,21 +26,25 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pyyaml
-      - name: Download routes from private GitLab CI
+      - name: Download routes from the dedicated GitLab registry
         env:
-          GITLAB_ROUTES_TOKEN: ${{ secrets.GITLAB_ROUTES_TOKEN }}
+          GITLAB_ROUTES_PROJECT_ID: ${{ vars.GITLAB_ROUTES_PROJECT_ID }}
+          GITLAB_ROUTES_READ_USER: ${{ secrets.GITLAB_ROUTES_READ_USER }}
+          GITLAB_ROUTES_READ_TOKEN: ${{ secrets.GITLAB_ROUTES_READ_TOKEN }}
         run: |
-          test -n "$GITLAB_ROUTES_TOKEN"
-          curl --fail --silent --show-error --location --proto-redir '=https' --max-time 60 \
-            --header "Authorization: Bearer $GITLAB_ROUTES_TOKEN" \
-            'https://gitlab.vetmanager.cloud/api/v4/projects/vetmanager%2Fvetmanager-extjs/jobs/artifacts/develop/raw/routes.json?job=export_openapi_routes' \
+          [[ "$GITLAB_ROUTES_PROJECT_ID" =~ ^[1-9][0-9]*$ ]]
+          test -n "$GITLAB_ROUTES_READ_USER"
+          test -n "$GITLAB_ROUTES_READ_TOKEN"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 \
+            --user "$GITLAB_ROUTES_READ_USER:$GITLAB_ROUTES_READ_TOKEN" \
+            "https://gitlab.vetmanager.cloud/api/v4/projects/$GITLAB_ROUTES_PROJECT_ID/packages/generic/openapi-routes/0.0.0/routes.json" \
             --output "$RUNNER_TEMP/routes.json"
       - name: Reconcile and validate specification
         env:
           VETMANAGER_DEVTR6_BASE_URL: ${{ vars.VETMANAGER_DEVTR6_BASE_URL }}
           VETMANAGER_REST_API_KEY: ${{ secrets.VETMANAGER_REST_API_KEY }}
         run: |
-          python scripts/sync_openapi_routes.py "$RUNNER_TEMP/routes.json"
+          python scripts/sync_openapi_routes.py "$RUNNER_TEMP/routes.json" --summary "$RUNNER_TEMP/openapi-sync.md"
           python scripts/validate_openapi.py
       - name: Open or update the specification PR
         uses: peter-evans/create-pull-request@v8
@@ -53,4 +57,4 @@ jobs:
             vetmanager_openapi_v6.json
           title: Update Vetmanager OpenAPI specification
           commit-message: Update Vetmanager OpenAPI specification
-          body: Обновление по списку публичных маршрутов из GitLab CI и проверке демо-стенда.
+          body-path: ${{ runner.temp }}/openapi-sync.md

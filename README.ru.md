@@ -137,17 +137,21 @@ url: "vetmanager_openapi_v6.yaml"
 
 ## Автоматическое обновление спецификации
 
-Workflow `Sync Vetmanager OpenAPI` ежемесячно получает `routes.json` из артефакта GitLab,
+Workflow `Sync Vetmanager OpenAPI` ежемесячно получает `routes.json` из отдельного реестра пакетов GitLab,
 проверяет доступность API на демо-стенде и открывает PR, если изменились YAML и JSON.
 Его также можно запустить вручную через Actions.
 
-Сводка запуска в GitHub Actions перечисляет операции Swagger, которых нет в `routes.json`.
-Такие операции остаются в YAML и JSON до ручной проверки. Сводка доступна и без PR.
+Сводка в GitHub Actions и в теле PR перечисляет добавленные операции, операции с изменёнными
+полями и операции Swagger, которых нет в `routes.json`. Последние остаются в YAML и JSON до
+ручной проверки. Сводка в Actions доступна и без PR.
 
 Для существующей операции синхронизация обновляет `x-vetmanager-route-fields`, если в
 `routes.json` передан ключ `fields`. При отсутствии ключа опубликованные поля сохраняются.
 Пустой массив `fields` явно очищает опубликованный список дополнительных полей.
 
-Для доступа к GitLab, демо-стенду и публикации PR нужны секреты `GITLAB_ROUTES_TOKEN`,
-`VETMANAGER_REST_API_KEY`, `OPENAPI_SYNC_PR_TOKEN` и переменная
-`VETMANAGER_DEVTR6_BASE_URL`. При ревью PR проверьте контракт новых операций.
+Для доступа к GitLab задайте переменную `GITLAB_ROUTES_PROJECT_ID` с числовым ID проекта,
+в котором опубликован только `routes.json`, и секреты `GITLAB_ROUTES_READ_USER` и
+`GITLAB_ROUTES_READ_TOKEN` от deploy token этого проекта с правом `read_package_registry`.
+Для проверки демо-стенда и публикации PR нужны секреты `VETMANAGER_REST_API_KEY`,
+`OPENAPI_SYNC_PR_TOKEN` и переменная `VETMANAGER_DEVTR6_BASE_URL`.
+При ревью PR проверьте контракт новых операций.
