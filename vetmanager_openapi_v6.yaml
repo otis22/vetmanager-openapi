@@ -3376,7 +3376,7 @@ components:
 
                 - `id` — строка в формате `good_id_sale_param_id_store_id` (товар, параметр продажи, склад).
                 - `cnt` — количество больше нуля.
-                - `pr` — сумма за всё количество. Для двух единиц по 40 передайте `cnt: 2` и `pr: 80`.
+                - `pr` — общая стоимость позиции. Например, для двух услуг по 100 ₽ передайте `cnt: 2` и `pr: 200`.
                 - `tag_id` — ID характеристики товара или 0.
                 - `ruid` — ID ответственного сотрудника.
                 - `iddfrp` — 1, чтобы использовать врача из `doctor_id`, иначе 0.
@@ -14923,7 +14923,7 @@ paths:
                                   example: 1
                                 pr:
                                   type: number
-                                  description: Сумма всей позиции за указанное cnt, а не цена одной единицы.
+                                  description: Общая стоимость позиции. Например, для двух услуг по 100 ₽ значение pr равно 200.
                                   example: 80
                                 dp:
                                   type: number
@@ -15007,7 +15007,7 @@ paths:
         status: confirmed
   /rest/api/invoice/payinvoice:
     post:
-      summary: Оплатить счёт (на тестировании)
+      summary: Оплатить счёт
       description: Проводит счёт и принимает оплату. Сервер выбирает доступную сотруднику кассу в указанном филиале.
         Сохранённая касса используется, пока сотруднику доступна оплата через неё. Для кассы
         СБП платёж проводится безналично. Поле data.invoice.payment_status показывает состояние
@@ -15266,6 +15266,8 @@ paths:
     post:
       operationId: post_rest_api_fiscalRegister_evotorFiscalRegisterLog
       summary: Приём журнала Эвотор (совместимость)
+      tags:
+      - FiscalRegister
       responses:
         '200':
           description: Запрос выполнен
@@ -15281,6 +15283,8 @@ paths:
     post:
       operationId: post_rest_api_fiscalRegister_evotorTelemetry
       summary: Приём телеметрии Эвотор
+      tags:
+      - FiscalRegister
       responses:
         '200':
           description: Запрос выполнен
@@ -15296,6 +15300,8 @@ paths:
     post:
       operationId: post_rest_api_fiscalRegisterData_SetResponseData
       summary: Сохранение ответа фискального регистратора
+      tags:
+      - Fiscal Register Data
       responses:
         '200':
           description: Запрос выполнен
