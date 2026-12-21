@@ -480,14 +480,31 @@ def probe_devtr6(openapi_endpoints: dict[str, dict[str, Any]], limit: int = 80) 
     }
 
 
-def route_identity(key: str, custom: bool = True) -> str:
+def route_identity(key: str, custom: bool = False) -> str:
     method, path = key.split(" ", 1)
     parts = path.split("/")
     if len(parts) >= 4 and parts[1:3] == ["rest", "api"]:
         parts[3] = parts[3][:1].lower() + parts[3][1:]
-        if custom and len(parts) > 4 and not parts[-1].startswith("{"):
-            parts[-1] = parts[-1].lower()
+        if custom and len(parts) > 4:
+            action = 5 if parts[4] == "{id}" else 4
+            if action < len(parts) and not parts[action].startswith("{"):
+                parts[action] = parts[action].lower()
     return method + " " + "/".join(parts)
+
+
+def matching_route(key: str, candidates, kind: str) -> str | None:
+    if kind not in {"explicit", "controller", "custom"}:
+        raise ValueError(f"Unknown route match type: {kind}")
+    if key in candidates:
+        return key
+    if kind == "explicit":
+        return None
+    custom = kind == "custom"
+    identity = route_identity(key, custom)
+    matches = [candidate for candidate in candidates if route_identity(candidate, custom) == identity]
+    if len(matches) > 1:
+        raise ValueError(f"Ambiguous route: {key}")
+    return matches[0] if matches else None
 
 
 def merge_endpoint_sources(
@@ -498,15 +515,20 @@ def merge_endpoint_sources(
     for name, data in sources:
         if name == "openapi":
             reference_keys.update(data)
-    aliases = {}
-    for key in reference_keys:
-        aliases.setdefault(route_identity(key), set()).add(key)
+    aliases = {False: defaultdict(set), True: defaultdict(set)}
+    for custom, identities in aliases.items():
+        for key in reference_keys:
+            identities[route_identity(key, custom)].add(key)
     aligned = []
     for name, data in sources:
         if name == "extjs":
             matched = {}
             for key, entry in data.items():
-                candidates = aliases.get(route_identity(key, entry.get("source") == "extjs_custom_rest"), set())
+                source = entry.get("source")
+                custom = source == "extjs_custom_rest"
+                candidates = aliases[custom].get(route_identity(key, custom), set()) if source in {
+                    "extjs_custom_rest", "extjs_default_rest"
+                } else set()
                 canonical = next(iter(candidates)) if len(candidates) == 1 and key not in reference_keys else key
                 matched[canonical] = entry
             data = matched
@@ -602,7 +624,7 @@ def ensure_path_parameter(operation: dict[str, Any], name: str) -> None:
             "name": name,
             "in": "path",
             "required": True,
-            "schema": {"type": "integer"},
+            "schema": {"type": "string" if name.lower() == "phone" else "integer"},
         },
     )
 

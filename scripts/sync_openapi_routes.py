@@ -87,8 +87,6 @@ def sync(routes_path, summary_path=None):
         raise ValueError("Исходные YAML и JSON OpenAPI различаются")
     excluded = reconcile.load_excluded_routes(reconcile.EXCLUDED_ROUTES_FILE)
     known = reconcile.collect_openapi(spec, "openapi")
-    known_by_identity = {reconcile.route_identity(key): key for key in known}
-    excluded_ids = {reconcile.route_identity(key) for key in excluded}
     exported = reconcile.read_json(routes_path)["routes"]
     if not exported:
         raise ValueError("Экспорт маршрутов пуст")
@@ -99,9 +97,10 @@ def sync(routes_path, summary_path=None):
     if not any(check_demo(path, base_url, api_key) for path in demo_routes[:8]):
         raise ValueError("Демо-стенд не подтвердил ни одного документированного GET")
 
-    added = {}
+    added = set()
     updated = set()
-    exported_ids = set()
+    exported_keys = set()
+    seen = {}
     for route in exported:
         method, path = route["method"].upper(), route["path"]
         fields = route.get("fields", [])
@@ -115,11 +114,22 @@ def sync(routes_path, summary_path=None):
             raise ValueError("Экспорт содержит недопустимый маршрут или поле")
         fields = sorted(set(fields) - set(re.findall(r"\{([A-Za-z0-9_]+)\}", path)))
         key = reconcile.endpoint_key(method, path)
-        identity = reconcile.route_identity(key)
-        exported_ids.add(identity)
-        if identity in excluded_ids:
+        if "match" not in route:
+            raise ValueError("Экспорт не содержит match. Обновите экспортёр routes.json.")
+        kind = route["match"]
+        if reconcile.matching_route(key, excluded, kind):
             continue
-        published_key = key if key in known else known_by_identity.get(identity)
+        published_key = reconcile.matching_route(key, known, kind)
+        target = published_key or key
+        signature = tuple(fields) if "fields" in route else None
+        if target in seen:
+            previous = seen[target]
+            if signature is None or signature == previous:
+                continue
+            if previous is not None:
+                raise ValueError(f"Конфликт полей маршрута: {target}")
+        seen[target] = signature
+        exported_keys.add(target)
         if published_key:
             if "fields" not in route:
                 continue
@@ -131,13 +141,12 @@ def sync(routes_path, summary_path=None):
                     item.pop("x-vetmanager-route-fields", None)
                 updated.add(published_key)
             continue
-        if identity in added:
-            continue
         if method == "GET" and "{" not in path and not check_demo(path, base_url, api_key):
             print(f"Демо-стенд не подтвердил {method} {path}")
             continue
         spec["paths"].setdefault(path, {})[method.lower()] = new_operation(method, path, fields)
-        added[identity] = key
+        known[key] = {"path": path, "method": method}
+        added.add(key)
 
     if added or updated:
         errors = []
@@ -147,8 +156,8 @@ def sync(routes_path, summary_path=None):
         reconcile.write_json(reconcile.OPENAPI_JSON, spec)
         reconcile.write_yaml(reconcile.OPENAPI_YAML, spec)
 
-    missing = [key for key in known if reconcile.route_identity(key) not in exported_ids]
-    write_summary(summary_path, added.values(), updated, missing)
+    missing = [key for key in known if key not in exported_keys]
+    write_summary(summary_path, added, updated, missing)
 
 
 if __name__ == "__main__":
