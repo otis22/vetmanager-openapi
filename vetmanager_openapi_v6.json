@@ -4192,14 +4192,13 @@
       "createinvoice": {
         "type": "object",
         "required": [
-          "user_id",
           "invoice_data"
         ],
         "properties": {
           "user_id": {
             "type": "integer",
             "minimum": 1,
-            "description": "Обязателен при авторизации по X-REST-API-KEY. Укажите ID сотрудника, которого нужно записать автором счёта. Сотрудник должен быть активен и иметь доступ к филиалу invoice_data.clinic_id. Чтобы проверить сотрудника, вызовите GET /rest/api/user/{ID}, подставив user_id. В объекте data.user должно быть is_active=1 и is_limited=0.",
+            "description": "ID автора счёта при авторизации по X-REST-API-KEY. Если поле отсутствует, автором становится сотрудник из invoice_data.doctor_id. Автор должен быть активен, без ограничений и с доступом к филиалу invoice_data.clinic_id.",
             "example": 1
           },
           "invoice_data": {
@@ -4241,7 +4240,7 @@
               },
               "status": {
                 "type": "string",
-                "description": "Новый счёт сохраняется со статусом save независимо от переданного значения. Фактический статус возвращается в ответе.",
+                "description": "Новый счёт сохраняется со статусом save. В ответе на запрос без user_id возвращается переданное значение, если оно было указано.",
                 "example": "save"
               },
               "invoice_date": {
@@ -4251,7 +4250,7 @@
               },
               "discount": {
                 "type": "number",
-                "description": "Процент скидки на счёт; применяется после раскрытия комбинаций и расчёта сумм строк. Нечисловое значение отклоняется.",
+                "description": "Процент скидки на счёт. Применяется после расчёта строк. В запросе по X-REST-API-KEY без user_id пустая строка и null считаются нулём.",
                 "default": 0
               },
               "discount_amount": {
@@ -4261,7 +4260,7 @@
               },
               "increase": {
                 "type": "number",
-                "description": "Процент наценки на счёт; применяется после раскрытия комбинаций и расчёта сумм строк. Нечисловое значение отклоняется.",
+                "description": "Процент наценки на счёт. Применяется после расчёта строк. В запросе по X-REST-API-KEY без user_id пустая строка и null считаются нулём.",
                 "default": 0
               },
               "increase_amount": {
@@ -20230,7 +20229,7 @@
     "/rest/api/invoice/createinvoice": {
       "post": {
         "summary": "Создать счёт",
-        "description": "Создаёт счёт с товарами, услугами или комбинациями. Возвращает ID созданного счёта и сохранённую сумму.",
+        "description": "Создаёт счёт с товарами, услугами или комбинациями. Для запроса по X-REST-API-KEY с user_id итог хранится в data.invoice.amount. Если user_id отсутствует, итог возвращается в data.invoice.saved_amount, а data.invoice.amount содержит сумму из запроса.",
         "tags": [
           "Invoice"
         ],
@@ -20261,7 +20260,7 @@
         },
         "responses": {
           "201": {
-            "description": "Счёт создан при success=true. Поля результата описаны в схеме ответа.",
+            "description": "Счёт создан при success=true. Для запроса по X-REST-API-KEY без user_id бизнес-отказ может вернуть HTTP 201 с success=false, сообщением в messages и invoice_id=null.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20287,11 +20286,11 @@
                       "properties": {
                         "invoice": {
                           "type": "object",
-                          "description": "Результат создания. amount, status, creator_id, description и paid_amount прочитаны из сохранённого счёта. client_note в ответ не включается.",
-                          "additionalProperties": false,
+                          "description": "При переданном user_id поля amount, status, creator_id, description и paid_amount возвращаются из сохранённого счёта. В запросе по X-REST-API-KEY без user_id сохраняется формат ответа с полями из запроса, включая client_note, если оно было передано.",
                           "properties": {
                             "invoice_id": {
                               "type": "integer",
+                              "nullable": true,
                               "description": "Внутренний ID созданного счёта. Отображаемый номер счёта доступен через documentNumber.",
                               "example": 3615
                             },
@@ -20312,7 +20311,7 @@
                             },
                             "creator_id": {
                               "type": "integer",
-                              "description": "ID автора счёта — сотрудника Ветменеджера, от имени которого интеграция создала счёт. Сервер сохраняет в этом поле ID из user_id запроса. Ответственный врач указан отдельно в doctor_id.",
+                              "description": "ID автора счёта. При авторизации по X-REST-API-KEY берётся из user_id, а при его отсутствии из invoice_data.doctor_id.",
                               "example": 1
                             },
                             "doctor_id": {
@@ -20322,7 +20321,7 @@
                             },
                             "description": {
                               "type": "string",
-                              "description": "Сохраненное описание счета. Одинарные кавычки заменяются двойными.",
+                              "description": "При переданном user_id возвращается сохранённое описание. При запросе по X-REST-API-KEY без user_id возвращается описание из запроса.",
                               "example": "BT-14451 public API check"
                             },
                             "invoice_date": {
@@ -20332,17 +20331,22 @@
                             },
                             "status": {
                               "type": "string",
-                              "description": "Сохраненный статус. Новый счет всегда сохраняется со статусом save.",
+                              "description": "При переданном user_id возвращается сохранённый статус save. При запросе по X-REST-API-KEY без user_id возвращается статус из запроса, если он был указан.",
                               "example": "save"
                             },
                             "amount": {
                               "type": "number",
-                              "description": "Итог сохранённого счёта после расчёта позиций, округления, скидки и наценки. Может отличаться от суммы в запросе.",
+                              "description": "При переданном user_id возвращается итог сохранённого счёта. При запросе по X-REST-API-KEY без user_id возвращается сумма из запроса.",
                               "example": 80
+                            },
+                            "saved_amount": {
+                              "type": "number",
+                              "description": "Итог сохранённого счёта после расчёта позиций, округления, скидки и наценки. Возвращается при успешном запросе по X-REST-API-KEY без user_id.",
+                              "example": 72
                             },
                             "paid_amount": {
                               "type": "number",
-                              "description": "Сохраненная оплаченная сумма. Для нового счета равна 0.",
+                              "description": "При переданном user_id возвращается сохранённая оплаченная сумма. Для нового счёта она равна 0.",
                               "example": 0
                             },
                             "percent": {
