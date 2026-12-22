@@ -79,6 +79,12 @@
     {
       "name": "Report AI Job",
       "description": "Создание отчётов с помощью ИИ по текстовому запросу."
+    },
+    {
+      "name": "Task"
+    },
+    {
+      "name": "UserCalls"
     }
   ],
   "components": {
@@ -8436,39 +8442,414 @@
           }
         ]
       },
-      "userCalls": {
+      "userCallCreate": {
         "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "dt",
+          "pet_id",
+          "creator_id"
+        ],
         "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "call",
+              "task"
+            ]
+          },
           "dt": {
             "type": "string",
-            "description": "Дата и время записи, YYYY-MM-DD HH:MM:SS.",
-            "example": "2027-06-15 10:00:00"
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Срок выполнения: календарная дата YYYY-MM-DD, без времени. Невозможные даты отклоняются. Дата должна помещаться в тип поля dt текущей базы. Для TIMESTAMP проверяется диапазон в часовом поясе запроса (обычно 1970–2038); выход за пределы возвращает HTTP 406.",
+            "example": "2028-02-29"
+          },
+          "pet_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID существующего питомца."
+          },
+          "creator_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID существующего сотрудника — автора. Обязателен: API-ключ не определяет пользователя-автора."
+          },
+          "user_id": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "ID существующего исполнителя. Ровно одно из user_id и position_id положительно; второе отсутствует или равно 0."
+          },
+          "position_id": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "ID существующей должности/группы. Передаётся вместо user_id."
           },
           "note": {
             "type": "string",
             "maxLength": 250,
-            "description": "Текст, не длиннее 250 символов."
+            "description": "Обязательно и не состоит из пробелов, если ticket_add_required_description включён в клинике API-ключа (по умолчанию включён). При выключенной настройке может отсутствовать; сохраняется пустая строка. Текст сохраняется буквально. Невалидный UTF-8 и четырёхбайтовые Unicode-символы не поддерживаются и возвращают HTTP 406."
+          },
+          "clinic_id": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "0 или отсутствие — без привязки к филиалу. Положительное значение — ID существующей клиники."
+          }
+        },
+        "oneOf": [
+          {
+            "title": "Назначение сотруднику",
+            "description": "Передайте положительный user_id. position_id можно не указывать или передать как 0.",
+            "required": [
+              "user_id"
+            ],
+            "properties": {
+              "user_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "position_id": {
+                "type": "integer",
+                "enum": [
+                  0
+                ]
+              }
+            }
+          },
+          {
+            "title": "Назначение группе",
+            "description": "Передайте положительный position_id. user_id можно не указывать или передать как 0.",
+            "required": [
+              "position_id"
+            ],
+            "properties": {
+              "position_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "user_id": {
+                "type": "integer",
+                "enum": [
+                  0
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "userCallRecord": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "call",
+              "task"
+            ]
+          },
+          "dt": {
+            "type": "string",
+            "example": "2028-02-29 00:00:00",
+            "description": "Дата и время в формате YYYY-MM-DD HH:MM:SS."
+          },
+          "pet_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "creator_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "user_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "position_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "clinic_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
           "status": {
             "type": "string",
             "enum": [
+              "save",
               "called",
-              "deleted",
-              "save"
-            ],
-            "description": "Если поле не передано, в базе остаётся save."
+              "deleted"
+            ]
+          },
+          "create_date": {
+            "type": "string",
+            "description": "Текущее серверное время создания в формате YYYY-MM-DD HH:MM:SS."
+          },
+          "pet": {
+            "type": "object",
+            "description": "Данные питомца в ответе GET по ID, если питомец указан."
+          },
+          "client": {
+            "type": "object",
+            "description": "Данные клиента в ответе GET по ID."
+          }
+        }
+      },
+      "userCallUpdate": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "save",
+              "called",
+              "deleted"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "dt": {
+            "type": "string",
+            "example": "2028-02-29 12:00:00"
+          },
+          "pet_id": {
+            "type": "integer"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "clinic_id": {
+            "type": "integer"
+          }
+        }
+      },
+      "taskUpdate": {
+        "type": "object",
+        "properties": {
+          "dt": {
+            "type": "string",
+            "format": "date",
+            "example": "2028-02-29",
+            "description": "Дата без времени."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 250,
+            "description": "Примечание. Обязательность определяется настройкой клиники."
           },
           "pet_id": {
             "type": "integer",
-            "description": "Id питомца. Без поля сохраняется 0."
+            "minimum": 1
           },
           "user_id": {
             "type": "integer",
-            "description": "Id сотрудника. Без поля сохраняется 0."
+            "minimum": 0
+          },
+          "position_id": {
+            "type": "integer",
+            "minimum": 0
           },
           "clinic_id": {
             "type": "integer",
-            "description": "Id клиники. Без поля сохраняется 0."
+            "minimum": 0,
+            "description": "ID клиники. Значение 0 делает задачу общей для всех филиалов."
+          }
+        },
+        "minProperties": 1,
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "user_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "position_id"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "required": [
+              "user_id"
+            ],
+            "properties": {
+              "user_id": {
+                "minimum": 1
+              },
+              "position_id": {
+                "enum": [
+                  0
+                ]
+              }
+            }
+          },
+          {
+            "required": [
+              "position_id"
+            ],
+            "properties": {
+              "user_id": {
+                "enum": [
+                  0
+                ]
+              },
+              "position_id": {
+                "minimum": 1
+              }
+            }
+          }
+        ]
+      },
+      "taskRecord": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "task"
+            ]
+          },
+          "dt": {
+            "type": "string",
+            "example": "2028-02-29 00:00:00",
+            "description": "Дата и время в формате YYYY-MM-DD HH:MM:SS."
+          },
+          "pet_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "creator_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "user_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "position_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "clinic_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "save",
+              "called"
+            ]
+          },
+          "create_date": {
+            "type": "string",
+            "description": "Текущее серверное время создания в формате YYYY-MM-DD HH:MM:SS."
+          },
+          "pet": {
+            "type": "object",
+            "description": "Данные питомца в ответе GET по ID, если питомец указан."
+          },
+          "client": {
+            "type": "object",
+            "description": "Данные клиента в ответе GET по ID."
           }
         }
       },
@@ -8749,7 +9130,7 @@
           "dop_param3": {
             "type": "string",
             "maxLength": 255,
-            "description": "Необязательный фильтр событий: передайте имена через запятую. Пробелы убираются. Пустая строка означает все разрешённые события. Неизвестное имя при создании или изменении отклоняется. Максимум 255 символов относится ко всей строке фильтра.\n\nКаждый пункт ниже — отдельное разрешённое имя события. Тело data зависит от источника события.\n\n**Клиенты**\n\n- `clientAdd` — Создание клиента.\n- `clientEdit` — Изменение клиента.\n- `clientDeactivate` — Деактивация клиента.\n- `clientActivate` — Активация клиента.\n- `clientDelete` — Удаление клиента.\n- `clientBalanceEdit` — Изменение баланса клиента.\n- `clientMerge` — Объединение карточек клиентов.\n\n**Питомцы**\n\n- `petAdd` — Создание питомца.\n- `petEdit` — Изменение питомца.\n- `petDelete` — Удаление питомца.\n- `petAlive` — Установка питомцу признака «жив».\n- `petDied` — Установка питомцу признака «умер».\n- `petChangeOwner` — Смена владельца питомца.\n\n**Счета**\n\n- `invoiceAdd` — Создание счёта.\n- `invoiceEdit` — Изменение счёта.\n- `startInvoiceRun` — Сигнал интерфейса о начале проведения счёта; ещё не означает успешное проведение или оплату.\n- `invoiceRun` — Проведение счёта; не означает, что счёт полностью оплачен.\n- `invoiceDelete` — Удаление счёта.\n- `invoiceRollback` — Откат проведения счёта.\n- `invoicePaidAmountEdit` — Изменение оплаченной суммы счёта.\n- `invoiceEditResponsibleDoc` — Изменение ответственного врача в счёте.\n\n**Приёмы**\n\n- `admissionAdd` — Создание приёма.\n- `admissionDirected` — Перевод приёма в состояние «направлен».\n- `admissionInTreatment` — Начало приёма, переход в состояние «на лечении».\n- `admissionAccepted` — Завершение приёма.\n- `admissionDelete` — Удаление приёма.\n- `admissionEdit` — Изменение приёма.\n- `admissionDelayed` — Перевод приёма в состояние «просрочен».\n- `admissionConfirm` — Событие подтверждения записи в расписании. В setConfirmed отправляется вместе с admissionConfirmed; не означает установку поля confirmation=confirmed.\n- `admissionChanged` — Изменение даты, клиента, питомца, типа, статуса или врача приёма, когда итоговый статус не not_approved и не not_confirmed.\n- `admissionConfirmed` — Событие после подтверждения записи в расписании, если итоговый статус не not_approved и не not_confirmed. Не является отдельным ответом клиента в поле confirmation.\n- `admissionRestored` — Восстановление удалённого приёма.\n- `admissionInvoicesSumChanged` — Уведомление об изменении сумм счетов, связанных с приёмами клиента.\n\n**Товары и услуги**\n\n- `goodAdd` — Создание товара или услуги.\n- `goodDelete` — Удаление товара или услуги.\n- `goodEdit` — Изменение товара или услуги.\n- `goodDeactivate` — Деактивация товара или услуги.\n- `goodActivate` — Активация товара или услуги.\n- `goodInvertStatus` — Переключение активности товара или услуги.\n\n**Сотрудники**\n\n- `userAdd` — Создание сотрудника.\n- `userEdit` — Изменение сотрудника.\n- `userDelete` — Удаление сотрудника.\n\n**Группы товаров и услуг**\n\n- `goodGroupAdd` — Создание группы товаров или услуг.\n- `goodGroupEdit` — Изменение группы товаров или услуг.\n- `goodGroupDelete` — Удаление группы товаров или услуг.\n\n**График работы**\n\n- `timesheetAdd` — Создание записи графика работы сотрудника.\n- `timesheetEdit` — Изменение записи графика работы сотрудника.\n- `timesheetDelete` — Удаление записи графика работы сотрудника.\n- `timesheetMassChanges` — Массовое изменение записей графика работы сотрудников.\n\n**Кассы**\n\n- `cassaAdd` — Создание кассы.\n- `cassaEdit` — Изменение кассы.\n- `cassaDelete` — Удаление кассы.\n\n**Закрытие кассы**\n\n- `cassacloseAdd` — Создание документа закрытия кассы.\n- `cassacloseDelete` — Удаление документа закрытия кассы.\n- `cassacloseEdit` — Изменение документа закрытия кассы.\n- `cassacloseRollback` — Откат проведения документа закрытия кассы.\n- `cassacloseExec` — Проведение документа закрытия кассы.\n\n**Медицинские карты**\n\n- `medicalCardsAdd` — Создание медицинской карты.\n- `medicalCardsEdit` — Изменение медицинской карты.\n- `medicalCardsDelete` — Удаление медицинской карты.\n\n**Платежи**\n\n- `paymentAdd` — Создание платежа.\n- `paymentEdit` — Изменение платежа.\n- `paymentRun` — Проведение платежа.\n- `paymentDelete` — Удаление платежа.\n- `paymentRollback` — Откат проведения платежа.\n\n**Осмотры в стационаре**\n\n- `visitAdd` — Создание осмотра в стационаре.\n- `visitDelete` — Удаление осмотра в стационаре.\n- `visitEdit` — Изменение осмотра в стационаре.\n- `visitExec` — Выполнение осмотра в стационаре: status=exec, фиксация даты выполнения.\n\n**Стационар**\n\n- `hospitalAdd` — Создание записи о госпитализации или перевод пациента в состояние «в стационаре».\n- `hospitalEdit` — Изменение записи о госпитализации, в том числе при выписке.\n- `hospitalDelete` — Удаление записи о госпитализации.\n\n**Складские документы**\n\n- `storeDocumentAdd` — Создание складского документа.\n- `storeDocumentDelete` — Удаление складского документа.\n- `storeDocumentEdit` — Изменение складского документа.\n- `storeDocumentExec` — Проведение складского документа.\n- `storeDocumentRollback` — Откат проведения складского документа.\n\n**Другие события**\n\n- `linkDiscountToClient` — Привязка скидки к клиенту.\n- `execClientOrder` — Выполнение заказа клиента; обработчик проведения связанного счёта переводит ожидающий заказ в done.\n- `fastCallingAdd` — Создание задачи. Название события историческое; публичный userCalls предназначен для создания задач.",
+            "description": "Необязательный фильтр событий: передайте имена через запятую. Пробелы убираются. Пустая строка означает все разрешённые события. Неизвестное имя при создании или изменении отклоняется. Максимум 255 символов относится ко всей строке фильтра.\n\nКаждый пункт ниже — отдельное разрешённое имя события. Тело data зависит от источника события.\n\n**Клиенты**\n\n- `clientAdd` — Создание клиента.\n- `clientEdit` — Изменение клиента.\n- `clientDeactivate` — Деактивация клиента.\n- `clientActivate` — Активация клиента.\n- `clientDelete` — Удаление клиента.\n- `clientBalanceEdit` — Изменение баланса клиента.\n- `clientMerge` — Объединение карточек клиентов.\n\n**Питомцы**\n\n- `petAdd` — Создание питомца.\n- `petEdit` — Изменение питомца.\n- `petDelete` — Удаление питомца.\n- `petAlive` — Установка питомцу признака «жив».\n- `petDied` — Установка питомцу признака «умер».\n- `petChangeOwner` — Смена владельца питомца.\n\n**Счета**\n\n- `invoiceAdd` — Создание счёта.\n- `invoiceEdit` — Изменение счёта.\n- `startInvoiceRun` — Сигнал интерфейса о начале проведения счёта; ещё не означает успешное проведение или оплату.\n- `invoiceRun` — Проведение счёта; не означает, что счёт полностью оплачен.\n- `invoiceDelete` — Удаление счёта.\n- `invoiceRollback` — Откат проведения счёта.\n- `invoicePaidAmountEdit` — Изменение оплаченной суммы счёта.\n- `invoiceEditResponsibleDoc` — Изменение ответственного врача в счёте.\n\n**Приёмы**\n\n- `admissionAdd` — Создание приёма.\n- `admissionDirected` — Перевод приёма в состояние «направлен».\n- `admissionInTreatment` — Начало приёма, переход в состояние «на лечении».\n- `admissionAccepted` — Завершение приёма.\n- `admissionDelete` — Удаление приёма.\n- `admissionEdit` — Изменение приёма.\n- `admissionDelayed` — Перевод приёма в состояние «просрочен».\n- `admissionConfirm` — Событие подтверждения записи в расписании. В setConfirmed отправляется вместе с admissionConfirmed; не означает установку поля confirmation=confirmed.\n- `admissionChanged` — Изменение даты, клиента, питомца, типа, статуса или врача приёма, когда итоговый статус не not_approved и не not_confirmed.\n- `admissionConfirmed` — Событие после подтверждения записи в расписании, если итоговый статус не not_approved и не not_confirmed. Не является отдельным ответом клиента в поле confirmation.\n- `admissionRestored` — Восстановление удалённого приёма.\n- `admissionInvoicesSumChanged` — Уведомление об изменении сумм счетов, связанных с приёмами клиента.\n\n**Товары и услуги**\n\n- `goodAdd` — Создание товара или услуги.\n- `goodDelete` — Удаление товара или услуги.\n- `goodEdit` — Изменение товара или услуги.\n- `goodDeactivate` — Деактивация товара или услуги.\n- `goodActivate` — Активация товара или услуги.\n- `goodInvertStatus` — Переключение активности товара или услуги.\n\n**Сотрудники**\n\n- `userAdd` — Создание сотрудника.\n- `userEdit` — Изменение сотрудника.\n- `userDelete` — Удаление сотрудника.\n\n**Группы товаров и услуг**\n\n- `goodGroupAdd` — Создание группы товаров или услуг.\n- `goodGroupEdit` — Изменение группы товаров или услуг.\n- `goodGroupDelete` — Удаление группы товаров или услуг.\n\n**График работы**\n\n- `timesheetAdd` — Создание записи графика работы сотрудника.\n- `timesheetEdit` — Изменение записи графика работы сотрудника.\n- `timesheetDelete` — Удаление записи графика работы сотрудника.\n- `timesheetMassChanges` — Массовое изменение записей графика работы сотрудников.\n\n**Кассы**\n\n- `cassaAdd` — Создание кассы.\n- `cassaEdit` — Изменение кассы.\n- `cassaDelete` — Удаление кассы.\n\n**Закрытие кассы**\n\n- `cassacloseAdd` — Создание документа закрытия кассы.\n- `cassacloseDelete` — Удаление документа закрытия кассы.\n- `cassacloseEdit` — Изменение документа закрытия кассы.\n- `cassacloseRollback` — Откат проведения документа закрытия кассы.\n- `cassacloseExec` — Проведение документа закрытия кассы.\n\n**Медицинские карты**\n\n- `medicalCardsAdd` — Создание медицинской карты.\n- `medicalCardsEdit` — Изменение медицинской карты.\n- `medicalCardsDelete` — Удаление медицинской карты.\n\n**Платежи**\n\n- `paymentAdd` — Создание платежа.\n- `paymentEdit` — Изменение платежа.\n- `paymentRun` — Проведение платежа.\n- `paymentDelete` — Удаление платежа.\n- `paymentRollback` — Откат проведения платежа.\n\n**Осмотры в стационаре**\n\n- `visitAdd` — Создание осмотра в стационаре.\n- `visitDelete` — Удаление осмотра в стационаре.\n- `visitEdit` — Изменение осмотра в стационаре.\n- `visitExec` — Выполнение осмотра в стационаре: status=exec, фиксация даты выполнения.\n\n**Стационар**\n\n- `hospitalAdd` — Создание записи о госпитализации или перевод пациента в состояние «в стационаре».\n- `hospitalEdit` — Изменение записи о госпитализации, в том числе при выписке.\n- `hospitalDelete` — Удаление записи о госпитализации.\n\n**Складские документы**\n\n- `storeDocumentAdd` — Создание складского документа.\n- `storeDocumentDelete` — Удаление складского документа.\n- `storeDocumentEdit` — Изменение складского документа.\n- `storeDocumentExec` — Проведение складского документа.\n- `storeDocumentRollback` — Откат проведения складского документа.\n\n**Другие события**\n\n- `linkDiscountToClient` — Привязка скидки к клиенту.\n- `execClientOrder` — Выполнение заказа клиента; обработчик проведения связанного счёта переводит ожидающий заказ в done.\n- `fastCallingAdd` — Создание задачи. Название события историческое.",
             "example": "invoiceAdd,invoiceEdit"
           },
           "is_active": {
@@ -24933,6 +25314,80 @@
       }
     },
     "/rest/api/task": {
+      "get": {
+        "tags": [
+          "Task"
+        ],
+        "operationId": "listTasks",
+        "summary": "Получить список задач",
+        "description": "Список задач, включая выполненные. Удалённые задачи скрыты. totalCount учитывает фильтр и не зависит от пагинации.",
+        "responses": {
+          "200": {
+            "description": "Список задач.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Records Retrieved Successfully"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "totalCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "userCalls": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/taskRecord"
+                          }
+                        }
+                      },
+                      "required": [
+                        "totalCount",
+                        "userCalls"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка аутентификации или доступа к REST API."
+          },
+          "406": {
+            "description": "Некорректный фильтр или сортировка."
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/sort"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          }
+        ]
+      },
       "post": {
         "tags": [
           "Task"
@@ -25008,10 +25463,9 @@
                               "type": {
                                 "type": "string",
                                 "enum": [
-                                  "call",
                                   "task"
                                 ],
-                                "description": "Тип записи: звонок или задача."
+                                "description": "Тип записи — задача."
                               },
                               "dt": {
                                 "type": "string",
@@ -25113,6 +25567,596 @@
             "extjs"
           ],
           "status": "confirmed"
+        }
+      }
+    },
+    "/rest/api/task/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "tags": [
+          "Task"
+        ],
+        "operationId": "getTask",
+        "summary": "Получить задачу",
+        "description": "Возвращает задачу по ID. В ответе могут быть данные питомца и клиента.",
+        "responses": {
+          "200": {
+            "description": "Задача.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Record Retrieved Successfully"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "totalCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "userCalls": {
+                          "$ref": "#/components/schemas/taskRecord"
+                        }
+                      },
+                      "required": [
+                        "totalCount",
+                        "userCalls"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка аутентификации или доступа к REST API."
+          },
+          "404": {
+            "description": "Задача с таким ID недоступна. Этот ответ также возвращается для ID звонка типа call."
+          }
+        }
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "tags": [
+          "Task"
+        ],
+        "operationId": "updateTask",
+        "summary": "Обновить задачу",
+        "description": "Обновляет переданные поля открытой задачи. Чтобы сменить исполнителя, передайте новый user_id или position_id. При смене сотрудника на группу или обратно прежнее назначение сбрасывается.",
+        "responses": {
+          "201": {
+            "description": "Задача обновлена.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Record Updated"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "totalCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "userCalls": {
+                          "$ref": "#/components/schemas/taskRecord"
+                        }
+                      },
+                      "required": [
+                        "totalCount",
+                        "userCalls"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка аутентификации или доступа к REST API."
+          },
+          "404": {
+            "description": "Задача с таким ID недоступна. Этот ответ также возвращается для ID звонка типа call."
+          },
+          "406": {
+            "description": "Недопустимые поля или значения."
+          },
+          "409": {
+            "description": "Задача выполнена."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/taskUpdate"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/taskUpdate"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "tags": [
+          "Task"
+        ],
+        "operationId": "deleteTask",
+        "summary": "Удалить задачу",
+        "description": "Помечает задачу удалённой. Повторный DELETE возвращает 200. Выполненную задачу удалить нельзя.",
+        "responses": {
+          "200": {
+            "description": "Задача удалена.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Record Deleted"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "oneOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "example": "123"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка аутентификации или доступа к REST API."
+          },
+          "404": {
+            "description": "Задача с таким ID недоступна. Этот ответ также возвращается для ID звонка типа call."
+          },
+          "409": {
+            "description": "Задача выполнена."
+          }
+        }
+      }
+    },
+    "/rest/api/userCalls": {
+      "get": {
+        "tags": [
+          "UserCalls"
+        ],
+        "operationId": "listUserCalls",
+        "summary": "Получить список звонков и задач",
+        "responses": {
+          "200": {
+            "description": "Список задач.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Records Retrieved Successfully"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "totalCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "userCalls": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/userCallRecord"
+                          }
+                        }
+                      },
+                      "required": [
+                        "totalCount",
+                        "userCalls"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка аутентификации или доступа к REST API."
+          },
+          "406": {
+            "description": "Некорректный фильтр или сортировка."
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/sort"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "UserCalls"
+        ],
+        "operationId": "createUserCall",
+        "summary": "Создать звонок или задачу",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/userCallCreate"
+              },
+              "example": {
+                "type": "call",
+                "dt": "2028-02-29",
+                "pet_id": 1,
+                "creator_id": 1,
+                "user_id": 1,
+                "note": "Проверить результаты обследования"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/userCallCreate"
+              },
+              "example": {
+                "type": "call",
+                "dt": "2028-02-29",
+                "pet_id": 1,
+                "creator_id": 1,
+                "position_id": 1,
+                "note": "Связаться с владельцем"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Создана одна запись.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Record(s) Created"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "totalCount": {
+                          "type": "integer",
+                          "enum": [
+                            1
+                          ]
+                        },
+                        "userCalls": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 1,
+                          "items": {
+                            "$ref": "#/components/schemas/userCallRecord"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Неверные поля, формат, обязательность, исполнитель или несуществующие ссылочные ID. Запись не создаётся.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": true,
+                  "message": "dt: Укажите корректную дату без времени"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка аутентификации или доступа к REST API."
+          }
+        },
+        "x-reconciliation": {
+          "presentIn": [
+            "openapi",
+            "extjs"
+          ],
+          "status": "confirmed"
+        }
+      }
+    },
+    "/rest/api/userCalls/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "tags": [
+          "UserCalls"
+        ],
+        "operationId": "getUserCall",
+        "summary": "Получить звонок или задачу",
+        "responses": {
+          "200": {
+            "description": "Задача.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Record Retrieved Successfully"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "totalCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "userCalls": {
+                          "$ref": "#/components/schemas/userCallRecord"
+                        }
+                      },
+                      "required": [
+                        "totalCount",
+                        "userCalls"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка аутентификации или доступа к REST API."
+          },
+          "404": {
+            "description": "Запись с таким ID не найдена."
+          }
+        }
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "tags": [
+          "UserCalls"
+        ],
+        "operationId": "updateUserCall",
+        "summary": "Обновить звонок или задачу",
+        "responses": {
+          "201": {
+            "description": "Задача обновлена.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Record Updated"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "totalCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "userCalls": {
+                          "$ref": "#/components/schemas/userCallRecord"
+                        }
+                      },
+                      "required": [
+                        "totalCount",
+                        "userCalls"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка аутентификации или доступа к REST API."
+          },
+          "404": {
+            "description": "Запись с таким ID не найдена."
+          },
+          "406": {
+            "description": "Недопустимые поля или значения."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/userCallUpdate"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/userCallUpdate"
+              }
+            }
+          }
         }
       }
     },
@@ -25607,7 +26651,7 @@
                   "dop_param3": {
                     "type": "string",
                     "maxLength": 255,
-                    "description": "Необязательный фильтр событий: передайте имена через запятую. Пробелы убираются. Пустая строка означает все разрешённые события. Неизвестное имя при создании или изменении отклоняется. Максимум 255 символов относится ко всей строке фильтра.\n\nКаждый пункт ниже — отдельное разрешённое имя события. Тело data зависит от источника события.\n\n**Клиенты**\n\n- `clientAdd` — Создание клиента.\n- `clientEdit` — Изменение клиента.\n- `clientDeactivate` — Деактивация клиента.\n- `clientActivate` — Активация клиента.\n- `clientDelete` — Удаление клиента.\n- `clientBalanceEdit` — Изменение баланса клиента.\n- `clientMerge` — Объединение карточек клиентов.\n\n**Питомцы**\n\n- `petAdd` — Создание питомца.\n- `petEdit` — Изменение питомца.\n- `petDelete` — Удаление питомца.\n- `petAlive` — Установка питомцу признака «жив».\n- `petDied` — Установка питомцу признака «умер».\n- `petChangeOwner` — Смена владельца питомца.\n\n**Счета**\n\n- `invoiceAdd` — Создание счёта.\n- `invoiceEdit` — Изменение счёта.\n- `startInvoiceRun` — Сигнал интерфейса о начале проведения счёта; ещё не означает успешное проведение или оплату.\n- `invoiceRun` — Проведение счёта; не означает, что счёт полностью оплачен.\n- `invoiceDelete` — Удаление счёта.\n- `invoiceRollback` — Откат проведения счёта.\n- `invoicePaidAmountEdit` — Изменение оплаченной суммы счёта.\n- `invoiceEditResponsibleDoc` — Изменение ответственного врача в счёте.\n\n**Приёмы**\n\n- `admissionAdd` — Создание приёма.\n- `admissionDirected` — Перевод приёма в состояние «направлен».\n- `admissionInTreatment` — Начало приёма, переход в состояние «на лечении».\n- `admissionAccepted` — Завершение приёма.\n- `admissionDelete` — Удаление приёма.\n- `admissionEdit` — Изменение приёма.\n- `admissionDelayed` — Перевод приёма в состояние «просрочен».\n- `admissionConfirm` — Событие подтверждения записи в расписании. В setConfirmed отправляется вместе с admissionConfirmed; не означает установку поля confirmation=confirmed.\n- `admissionChanged` — Изменение даты, клиента, питомца, типа, статуса или врача приёма, когда итоговый статус не not_approved и не not_confirmed.\n- `admissionConfirmed` — Событие после подтверждения записи в расписании, если итоговый статус не not_approved и не not_confirmed. Не является отдельным ответом клиента в поле confirmation.\n- `admissionRestored` — Восстановление удалённого приёма.\n- `admissionInvoicesSumChanged` — Уведомление об изменении сумм счетов, связанных с приёмами клиента.\n\n**Товары и услуги**\n\n- `goodAdd` — Создание товара или услуги.\n- `goodDelete` — Удаление товара или услуги.\n- `goodEdit` — Изменение товара или услуги.\n- `goodDeactivate` — Деактивация товара или услуги.\n- `goodActivate` — Активация товара или услуги.\n- `goodInvertStatus` — Переключение активности товара или услуги.\n\n**Сотрудники**\n\n- `userAdd` — Создание сотрудника.\n- `userEdit` — Изменение сотрудника.\n- `userDelete` — Удаление сотрудника.\n\n**Группы товаров и услуг**\n\n- `goodGroupAdd` — Создание группы товаров или услуг.\n- `goodGroupEdit` — Изменение группы товаров или услуг.\n- `goodGroupDelete` — Удаление группы товаров или услуг.\n\n**График работы**\n\n- `timesheetAdd` — Создание записи графика работы сотрудника.\n- `timesheetEdit` — Изменение записи графика работы сотрудника.\n- `timesheetDelete` — Удаление записи графика работы сотрудника.\n- `timesheetMassChanges` — Массовое изменение записей графика работы сотрудников.\n\n**Кассы**\n\n- `cassaAdd` — Создание кассы.\n- `cassaEdit` — Изменение кассы.\n- `cassaDelete` — Удаление кассы.\n\n**Закрытие кассы**\n\n- `cassacloseAdd` — Создание документа закрытия кассы.\n- `cassacloseDelete` — Удаление документа закрытия кассы.\n- `cassacloseEdit` — Изменение документа закрытия кассы.\n- `cassacloseRollback` — Откат проведения документа закрытия кассы.\n- `cassacloseExec` — Проведение документа закрытия кассы.\n\n**Медицинские карты**\n\n- `medicalCardsAdd` — Создание медицинской карты.\n- `medicalCardsEdit` — Изменение медицинской карты.\n- `medicalCardsDelete` — Удаление медицинской карты.\n\n**Платежи**\n\n- `paymentAdd` — Создание платежа.\n- `paymentEdit` — Изменение платежа.\n- `paymentRun` — Проведение платежа.\n- `paymentDelete` — Удаление платежа.\n- `paymentRollback` — Откат проведения платежа.\n\n**Осмотры в стационаре**\n\n- `visitAdd` — Создание осмотра в стационаре.\n- `visitDelete` — Удаление осмотра в стационаре.\n- `visitEdit` — Изменение осмотра в стационаре.\n- `visitExec` — Выполнение осмотра в стационаре: status=exec, фиксация даты выполнения.\n\n**Стационар**\n\n- `hospitalAdd` — Создание записи о госпитализации или перевод пациента в состояние «в стационаре».\n- `hospitalEdit` — Изменение записи о госпитализации, в том числе при выписке.\n- `hospitalDelete` — Удаление записи о госпитализации.\n\n**Складские документы**\n\n- `storeDocumentAdd` — Создание складского документа.\n- `storeDocumentDelete` — Удаление складского документа.\n- `storeDocumentEdit` — Изменение складского документа.\n- `storeDocumentExec` — Проведение складского документа.\n- `storeDocumentRollback` — Откат проведения складского документа.\n\n**Другие события**\n\n- `linkDiscountToClient` — Привязка скидки к клиенту.\n- `execClientOrder` — Выполнение заказа клиента; обработчик проведения связанного счёта переводит ожидающий заказ в done.\n- `fastCallingAdd` — Создание задачи. Название события историческое; публичный userCalls предназначен для создания задач.",
+                    "description": "Необязательный фильтр событий: передайте имена через запятую. Пробелы убираются. Пустая строка означает все разрешённые события. Неизвестное имя при создании или изменении отклоняется. Максимум 255 символов относится ко всей строке фильтра.\n\nКаждый пункт ниже — отдельное разрешённое имя события. Тело data зависит от источника события.\n\n**Клиенты**\n\n- `clientAdd` — Создание клиента.\n- `clientEdit` — Изменение клиента.\n- `clientDeactivate` — Деактивация клиента.\n- `clientActivate` — Активация клиента.\n- `clientDelete` — Удаление клиента.\n- `clientBalanceEdit` — Изменение баланса клиента.\n- `clientMerge` — Объединение карточек клиентов.\n\n**Питомцы**\n\n- `petAdd` — Создание питомца.\n- `petEdit` — Изменение питомца.\n- `petDelete` — Удаление питомца.\n- `petAlive` — Установка питомцу признака «жив».\n- `petDied` — Установка питомцу признака «умер».\n- `petChangeOwner` — Смена владельца питомца.\n\n**Счета**\n\n- `invoiceAdd` — Создание счёта.\n- `invoiceEdit` — Изменение счёта.\n- `startInvoiceRun` — Сигнал интерфейса о начале проведения счёта; ещё не означает успешное проведение или оплату.\n- `invoiceRun` — Проведение счёта; не означает, что счёт полностью оплачен.\n- `invoiceDelete` — Удаление счёта.\n- `invoiceRollback` — Откат проведения счёта.\n- `invoicePaidAmountEdit` — Изменение оплаченной суммы счёта.\n- `invoiceEditResponsibleDoc` — Изменение ответственного врача в счёте.\n\n**Приёмы**\n\n- `admissionAdd` — Создание приёма.\n- `admissionDirected` — Перевод приёма в состояние «направлен».\n- `admissionInTreatment` — Начало приёма, переход в состояние «на лечении».\n- `admissionAccepted` — Завершение приёма.\n- `admissionDelete` — Удаление приёма.\n- `admissionEdit` — Изменение приёма.\n- `admissionDelayed` — Перевод приёма в состояние «просрочен».\n- `admissionConfirm` — Событие подтверждения записи в расписании. В setConfirmed отправляется вместе с admissionConfirmed; не означает установку поля confirmation=confirmed.\n- `admissionChanged` — Изменение даты, клиента, питомца, типа, статуса или врача приёма, когда итоговый статус не not_approved и не not_confirmed.\n- `admissionConfirmed` — Событие после подтверждения записи в расписании, если итоговый статус не not_approved и не not_confirmed. Не является отдельным ответом клиента в поле confirmation.\n- `admissionRestored` — Восстановление удалённого приёма.\n- `admissionInvoicesSumChanged` — Уведомление об изменении сумм счетов, связанных с приёмами клиента.\n\n**Товары и услуги**\n\n- `goodAdd` — Создание товара или услуги.\n- `goodDelete` — Удаление товара или услуги.\n- `goodEdit` — Изменение товара или услуги.\n- `goodDeactivate` — Деактивация товара или услуги.\n- `goodActivate` — Активация товара или услуги.\n- `goodInvertStatus` — Переключение активности товара или услуги.\n\n**Сотрудники**\n\n- `userAdd` — Создание сотрудника.\n- `userEdit` — Изменение сотрудника.\n- `userDelete` — Удаление сотрудника.\n\n**Группы товаров и услуг**\n\n- `goodGroupAdd` — Создание группы товаров или услуг.\n- `goodGroupEdit` — Изменение группы товаров или услуг.\n- `goodGroupDelete` — Удаление группы товаров или услуг.\n\n**График работы**\n\n- `timesheetAdd` — Создание записи графика работы сотрудника.\n- `timesheetEdit` — Изменение записи графика работы сотрудника.\n- `timesheetDelete` — Удаление записи графика работы сотрудника.\n- `timesheetMassChanges` — Массовое изменение записей графика работы сотрудников.\n\n**Кассы**\n\n- `cassaAdd` — Создание кассы.\n- `cassaEdit` — Изменение кассы.\n- `cassaDelete` — Удаление кассы.\n\n**Закрытие кассы**\n\n- `cassacloseAdd` — Создание документа закрытия кассы.\n- `cassacloseDelete` — Удаление документа закрытия кассы.\n- `cassacloseEdit` — Изменение документа закрытия кассы.\n- `cassacloseRollback` — Откат проведения документа закрытия кассы.\n- `cassacloseExec` — Проведение документа закрытия кассы.\n\n**Медицинские карты**\n\n- `medicalCardsAdd` — Создание медицинской карты.\n- `medicalCardsEdit` — Изменение медицинской карты.\n- `medicalCardsDelete` — Удаление медицинской карты.\n\n**Платежи**\n\n- `paymentAdd` — Создание платежа.\n- `paymentEdit` — Изменение платежа.\n- `paymentRun` — Проведение платежа.\n- `paymentDelete` — Удаление платежа.\n- `paymentRollback` — Откат проведения платежа.\n\n**Осмотры в стационаре**\n\n- `visitAdd` — Создание осмотра в стационаре.\n- `visitDelete` — Удаление осмотра в стационаре.\n- `visitEdit` — Изменение осмотра в стационаре.\n- `visitExec` — Выполнение осмотра в стационаре: status=exec, фиксация даты выполнения.\n\n**Стационар**\n\n- `hospitalAdd` — Создание записи о госпитализации или перевод пациента в состояние «в стационаре».\n- `hospitalEdit` — Изменение записи о госпитализации, в том числе при выписке.\n- `hospitalDelete` — Удаление записи о госпитализации.\n\n**Складские документы**\n\n- `storeDocumentAdd` — Создание складского документа.\n- `storeDocumentDelete` — Удаление складского документа.\n- `storeDocumentEdit` — Изменение складского документа.\n- `storeDocumentExec` — Проведение складского документа.\n- `storeDocumentRollback` — Откат проведения складского документа.\n\n**Другие события**\n\n- `linkDiscountToClient` — Привязка скидки к клиенту.\n- `execClientOrder` — Выполнение заказа клиента; обработчик проведения связанного счёта переводит ожидающий заказ в done.\n- `fastCallingAdd` — Создание задачи. Название события историческое.",
                     "example": "invoiceAdd,invoiceEdit"
                   },
                   "is_active": {
@@ -25950,7 +26994,7 @@
                   "dop_param3": {
                     "type": "string",
                     "maxLength": 255,
-                    "description": "Необязательный фильтр событий: передайте имена через запятую. Пробелы убираются. Пустая строка означает все разрешённые события. Неизвестное имя при создании или изменении отклоняется. Максимум 255 символов относится ко всей строке фильтра.\n\nКаждый пункт ниже — отдельное разрешённое имя события. Тело data зависит от источника события.\n\n**Клиенты**\n\n- `clientAdd` — Создание клиента.\n- `clientEdit` — Изменение клиента.\n- `clientDeactivate` — Деактивация клиента.\n- `clientActivate` — Активация клиента.\n- `clientDelete` — Удаление клиента.\n- `clientBalanceEdit` — Изменение баланса клиента.\n- `clientMerge` — Объединение карточек клиентов.\n\n**Питомцы**\n\n- `petAdd` — Создание питомца.\n- `petEdit` — Изменение питомца.\n- `petDelete` — Удаление питомца.\n- `petAlive` — Установка питомцу признака «жив».\n- `petDied` — Установка питомцу признака «умер».\n- `petChangeOwner` — Смена владельца питомца.\n\n**Счета**\n\n- `invoiceAdd` — Создание счёта.\n- `invoiceEdit` — Изменение счёта.\n- `startInvoiceRun` — Сигнал интерфейса о начале проведения счёта; ещё не означает успешное проведение или оплату.\n- `invoiceRun` — Проведение счёта; не означает, что счёт полностью оплачен.\n- `invoiceDelete` — Удаление счёта.\n- `invoiceRollback` — Откат проведения счёта.\n- `invoicePaidAmountEdit` — Изменение оплаченной суммы счёта.\n- `invoiceEditResponsibleDoc` — Изменение ответственного врача в счёте.\n\n**Приёмы**\n\n- `admissionAdd` — Создание приёма.\n- `admissionDirected` — Перевод приёма в состояние «направлен».\n- `admissionInTreatment` — Начало приёма, переход в состояние «на лечении».\n- `admissionAccepted` — Завершение приёма.\n- `admissionDelete` — Удаление приёма.\n- `admissionEdit` — Изменение приёма.\n- `admissionDelayed` — Перевод приёма в состояние «просрочен».\n- `admissionConfirm` — Событие подтверждения записи в расписании. В setConfirmed отправляется вместе с admissionConfirmed; не означает установку поля confirmation=confirmed.\n- `admissionChanged` — Изменение даты, клиента, питомца, типа, статуса или врача приёма, когда итоговый статус не not_approved и не not_confirmed.\n- `admissionConfirmed` — Событие после подтверждения записи в расписании, если итоговый статус не not_approved и не not_confirmed. Не является отдельным ответом клиента в поле confirmation.\n- `admissionRestored` — Восстановление удалённого приёма.\n- `admissionInvoicesSumChanged` — Уведомление об изменении сумм счетов, связанных с приёмами клиента.\n\n**Товары и услуги**\n\n- `goodAdd` — Создание товара или услуги.\n- `goodDelete` — Удаление товара или услуги.\n- `goodEdit` — Изменение товара или услуги.\n- `goodDeactivate` — Деактивация товара или услуги.\n- `goodActivate` — Активация товара или услуги.\n- `goodInvertStatus` — Переключение активности товара или услуги.\n\n**Сотрудники**\n\n- `userAdd` — Создание сотрудника.\n- `userEdit` — Изменение сотрудника.\n- `userDelete` — Удаление сотрудника.\n\n**Группы товаров и услуг**\n\n- `goodGroupAdd` — Создание группы товаров или услуг.\n- `goodGroupEdit` — Изменение группы товаров или услуг.\n- `goodGroupDelete` — Удаление группы товаров или услуг.\n\n**График работы**\n\n- `timesheetAdd` — Создание записи графика работы сотрудника.\n- `timesheetEdit` — Изменение записи графика работы сотрудника.\n- `timesheetDelete` — Удаление записи графика работы сотрудника.\n- `timesheetMassChanges` — Массовое изменение записей графика работы сотрудников.\n\n**Кассы**\n\n- `cassaAdd` — Создание кассы.\n- `cassaEdit` — Изменение кассы.\n- `cassaDelete` — Удаление кассы.\n\n**Закрытие кассы**\n\n- `cassacloseAdd` — Создание документа закрытия кассы.\n- `cassacloseDelete` — Удаление документа закрытия кассы.\n- `cassacloseEdit` — Изменение документа закрытия кассы.\n- `cassacloseRollback` — Откат проведения документа закрытия кассы.\n- `cassacloseExec` — Проведение документа закрытия кассы.\n\n**Медицинские карты**\n\n- `medicalCardsAdd` — Создание медицинской карты.\n- `medicalCardsEdit` — Изменение медицинской карты.\n- `medicalCardsDelete` — Удаление медицинской карты.\n\n**Платежи**\n\n- `paymentAdd` — Создание платежа.\n- `paymentEdit` — Изменение платежа.\n- `paymentRun` — Проведение платежа.\n- `paymentDelete` — Удаление платежа.\n- `paymentRollback` — Откат проведения платежа.\n\n**Осмотры в стационаре**\n\n- `visitAdd` — Создание осмотра в стационаре.\n- `visitDelete` — Удаление осмотра в стационаре.\n- `visitEdit` — Изменение осмотра в стационаре.\n- `visitExec` — Выполнение осмотра в стационаре: status=exec, фиксация даты выполнения.\n\n**Стационар**\n\n- `hospitalAdd` — Создание записи о госпитализации или перевод пациента в состояние «в стационаре».\n- `hospitalEdit` — Изменение записи о госпитализации, в том числе при выписке.\n- `hospitalDelete` — Удаление записи о госпитализации.\n\n**Складские документы**\n\n- `storeDocumentAdd` — Создание складского документа.\n- `storeDocumentDelete` — Удаление складского документа.\n- `storeDocumentEdit` — Изменение складского документа.\n- `storeDocumentExec` — Проведение складского документа.\n- `storeDocumentRollback` — Откат проведения складского документа.\n\n**Другие события**\n\n- `linkDiscountToClient` — Привязка скидки к клиенту.\n- `execClientOrder` — Выполнение заказа клиента; обработчик проведения связанного счёта переводит ожидающий заказ в done.\n- `fastCallingAdd` — Создание задачи. Название события историческое; публичный userCalls предназначен для создания задач."
+                    "description": "Необязательный фильтр событий: передайте имена через запятую. Пробелы убираются. Пустая строка означает все разрешённые события. Неизвестное имя при создании или изменении отклоняется. Максимум 255 символов относится ко всей строке фильтра.\n\nКаждый пункт ниже — отдельное разрешённое имя события. Тело data зависит от источника события.\n\n**Клиенты**\n\n- `clientAdd` — Создание клиента.\n- `clientEdit` — Изменение клиента.\n- `clientDeactivate` — Деактивация клиента.\n- `clientActivate` — Активация клиента.\n- `clientDelete` — Удаление клиента.\n- `clientBalanceEdit` — Изменение баланса клиента.\n- `clientMerge` — Объединение карточек клиентов.\n\n**Питомцы**\n\n- `petAdd` — Создание питомца.\n- `petEdit` — Изменение питомца.\n- `petDelete` — Удаление питомца.\n- `petAlive` — Установка питомцу признака «жив».\n- `petDied` — Установка питомцу признака «умер».\n- `petChangeOwner` — Смена владельца питомца.\n\n**Счета**\n\n- `invoiceAdd` — Создание счёта.\n- `invoiceEdit` — Изменение счёта.\n- `startInvoiceRun` — Сигнал интерфейса о начале проведения счёта; ещё не означает успешное проведение или оплату.\n- `invoiceRun` — Проведение счёта; не означает, что счёт полностью оплачен.\n- `invoiceDelete` — Удаление счёта.\n- `invoiceRollback` — Откат проведения счёта.\n- `invoicePaidAmountEdit` — Изменение оплаченной суммы счёта.\n- `invoiceEditResponsibleDoc` — Изменение ответственного врача в счёте.\n\n**Приёмы**\n\n- `admissionAdd` — Создание приёма.\n- `admissionDirected` — Перевод приёма в состояние «направлен».\n- `admissionInTreatment` — Начало приёма, переход в состояние «на лечении».\n- `admissionAccepted` — Завершение приёма.\n- `admissionDelete` — Удаление приёма.\n- `admissionEdit` — Изменение приёма.\n- `admissionDelayed` — Перевод приёма в состояние «просрочен».\n- `admissionConfirm` — Событие подтверждения записи в расписании. В setConfirmed отправляется вместе с admissionConfirmed; не означает установку поля confirmation=confirmed.\n- `admissionChanged` — Изменение даты, клиента, питомца, типа, статуса или врача приёма, когда итоговый статус не not_approved и не not_confirmed.\n- `admissionConfirmed` — Событие после подтверждения записи в расписании, если итоговый статус не not_approved и не not_confirmed. Не является отдельным ответом клиента в поле confirmation.\n- `admissionRestored` — Восстановление удалённого приёма.\n- `admissionInvoicesSumChanged` — Уведомление об изменении сумм счетов, связанных с приёмами клиента.\n\n**Товары и услуги**\n\n- `goodAdd` — Создание товара или услуги.\n- `goodDelete` — Удаление товара или услуги.\n- `goodEdit` — Изменение товара или услуги.\n- `goodDeactivate` — Деактивация товара или услуги.\n- `goodActivate` — Активация товара или услуги.\n- `goodInvertStatus` — Переключение активности товара или услуги.\n\n**Сотрудники**\n\n- `userAdd` — Создание сотрудника.\n- `userEdit` — Изменение сотрудника.\n- `userDelete` — Удаление сотрудника.\n\n**Группы товаров и услуг**\n\n- `goodGroupAdd` — Создание группы товаров или услуг.\n- `goodGroupEdit` — Изменение группы товаров или услуг.\n- `goodGroupDelete` — Удаление группы товаров или услуг.\n\n**График работы**\n\n- `timesheetAdd` — Создание записи графика работы сотрудника.\n- `timesheetEdit` — Изменение записи графика работы сотрудника.\n- `timesheetDelete` — Удаление записи графика работы сотрудника.\n- `timesheetMassChanges` — Массовое изменение записей графика работы сотрудников.\n\n**Кассы**\n\n- `cassaAdd` — Создание кассы.\n- `cassaEdit` — Изменение кассы.\n- `cassaDelete` — Удаление кассы.\n\n**Закрытие кассы**\n\n- `cassacloseAdd` — Создание документа закрытия кассы.\n- `cassacloseDelete` — Удаление документа закрытия кассы.\n- `cassacloseEdit` — Изменение документа закрытия кассы.\n- `cassacloseRollback` — Откат проведения документа закрытия кассы.\n- `cassacloseExec` — Проведение документа закрытия кассы.\n\n**Медицинские карты**\n\n- `medicalCardsAdd` — Создание медицинской карты.\n- `medicalCardsEdit` — Изменение медицинской карты.\n- `medicalCardsDelete` — Удаление медицинской карты.\n\n**Платежи**\n\n- `paymentAdd` — Создание платежа.\n- `paymentEdit` — Изменение платежа.\n- `paymentRun` — Проведение платежа.\n- `paymentDelete` — Удаление платежа.\n- `paymentRollback` — Откат проведения платежа.\n\n**Осмотры в стационаре**\n\n- `visitAdd` — Создание осмотра в стационаре.\n- `visitDelete` — Удаление осмотра в стационаре.\n- `visitEdit` — Изменение осмотра в стационаре.\n- `visitExec` — Выполнение осмотра в стационаре: status=exec, фиксация даты выполнения.\n\n**Стационар**\n\n- `hospitalAdd` — Создание записи о госпитализации или перевод пациента в состояние «в стационаре».\n- `hospitalEdit` — Изменение записи о госпитализации, в том числе при выписке.\n- `hospitalDelete` — Удаление записи о госпитализации.\n\n**Складские документы**\n\n- `storeDocumentAdd` — Создание складского документа.\n- `storeDocumentDelete` — Удаление складского документа.\n- `storeDocumentEdit` — Изменение складского документа.\n- `storeDocumentExec` — Проведение складского документа.\n- `storeDocumentRollback` — Откат проведения складского документа.\n\n**Другие события**\n\n- `linkDiscountToClient` — Привязка скидки к клиенту.\n- `execClientOrder` — Выполнение заказа клиента; обработчик проведения связанного счёта переводит ожидающий заказ в done.\n- `fastCallingAdd` — Создание задачи. Название события историческое."
                   },
                   "is_active": {
                     "type": "integer",

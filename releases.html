@@ -25,7 +25,8 @@
           const section = document.createElement("section");
           section.className = "faq-card";
           const heading = document.createElement("h2");
-          heading.textContent = "Релиз " + version;
+          const label = /^\d+\.\d+\.\d+$/.test(version) ? "Патч" : "Релиз";
+          heading.textContent = label + " " + version;
           section.append(heading);
           const list = document.createElement("ul");
           for (const note of notes) {
