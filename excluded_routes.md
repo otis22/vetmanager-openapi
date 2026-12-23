@@ -50,3 +50,15 @@
 Терминалы Эвотор отправляют телеметрию на `POST /rest/api/fiscalRegister/evotorTelemetry`.
 Старые версии используют `POST /rest/api/fiscalRegister/evotorFiscalRegisterLog`.
 Команды печати подтверждаются через `POST /rest/api/fiscalRegisterData/SetResponseData`.
+
+## Устаревший API звонков и задач
+
+- `GET /rest/api/userCalls`: legacy_user_calls
+- `GET /rest/api/userCalls/{id}`: legacy_user_calls
+- `GET /rest/api/userCalls/user-calls-data`: legacy_user_calls
+- `GET /rest/api/userCalls/user-calls-search-data`: legacy_user_calls
+- `POST /rest/api/userCalls`: legacy_user_calls
+- `POST /rest/api/userCalls/{id}`: legacy_user_calls
+- `POST /rest/api/userCalls/exec-call`: legacy_user_calls
+- `PUT /rest/api/userCalls/{id}`: legacy_user_calls
+- `DELETE /rest/api/userCalls/{id}`: legacy_user_calls
