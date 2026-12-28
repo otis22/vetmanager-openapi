@@ -35,10 +35,10 @@ jobs:
           [[ "$GITLAB_ROUTES_PROJECT_ID" =~ ^[1-9][0-9]*$ ]]
           test -n "$GITLAB_ROUTES_READ_USER"
           test -n "$GITLAB_ROUTES_READ_TOKEN"
+          package_url="https://gitlab.vetmanager.cloud/api/v4/projects/$GITLAB_ROUTES_PROJECT_ID/packages/generic/openapi-routes/0.0.0"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 \
             --user "$GITLAB_ROUTES_READ_USER:$GITLAB_ROUTES_READ_TOKEN" \
-            "https://gitlab.vetmanager.cloud/api/v4/projects/$GITLAB_ROUTES_PROJECT_ID/packages/generic/openapi-routes/0.0.0/routes.json" \
-            --output "$RUNNER_TEMP/routes.json"
+            --output "$RUNNER_TEMP/routes.json" "$package_url/routes.json"
       - name: Reconcile and validate specification
         env:
           VETMANAGER_DEVTR6_BASE_URL: ${{ vars.VETMANAGER_DEVTR6_BASE_URL }}
@@ -47,6 +47,7 @@ jobs:
           python scripts/sync_openapi_routes.py "$RUNNER_TEMP/routes.json" --summary "$RUNNER_TEMP/openapi-sync.md"
           python scripts/validate_openapi.py
       - name: Open or update the specification PR
+        if: github.ref == 'refs/heads/master'
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.OPENAPI_SYNC_PR_TOKEN }}

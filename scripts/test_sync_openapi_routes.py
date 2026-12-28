@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,42 @@ from unittest import mock
 import sync_openapi_routes as sync
 
 
+GET_CONTRACT = {
+    "summary": "Example operation",
+    "responses": {"200": {
+        "description": "Successful response",
+        "content": {"application/json": {"schema": {"type": "object"}}},
+    }},
+}
+
+
+def existing_operation(method, path, fields):
+    return sync.new_operation(method, path, fields, GET_CONTRACT)
+
+
 class SyncRoutesTest(unittest.TestCase):
+    def test_demo_requires_useful_payload(self):
+        for payload, expected in (
+            ({}, False),
+            ({"error": True}, False),
+            ({"is_error": True, "message": "Access error"}, False),
+            ({"is_error": False, "data": []}, True),
+            ({"success": True}, False),
+            ({"success": True, "data": None}, False),
+            ({"success": False, "data": {}}, False),
+            ({"success": True, "data": {"totalCount": 0}}, True),
+            ({"totalCount": 0}, True),
+            ([], True),
+            (b'{"success":true,"data":', False),
+            (b"\xff", False),
+        ):
+            with self.subTest(payload=payload), mock.patch.object(sync, "build_opener") as opener:
+                body = io.BytesIO(payload if isinstance(payload, bytes) else json.dumps(payload).encode())
+                body.headers = mock.Mock()
+                body.headers.get_content_type.return_value = "application/json"
+                opener.return_value.open.return_value = body
+                self.assertEqual(sync.check_demo("/rest/api/pet/count", "https://example.test", "key"), expected)
+
     def test_explicit_and_custom_routes_follow_export_match_types(self):
         explicit = "/rest/api/report-ai-job/{id}/data"
         upper = "/rest/api/report-ai-job/{id}/DATA"
@@ -16,13 +52,14 @@ class SyncRoutesTest(unittest.TestCase):
         spec = {
             "openapi": "3.0.3", "info": {"title": "Test"},
             "paths": {
-                "/rest/api/pet": {"get": sync.new_operation("GET", "/rest/api/pet", [])},
-                explicit: {"get": sync.new_operation("GET", explicit, [])},
-                phone: {"get": sync.new_operation("GET", phone, [])},
+                "/rest/api/pet": {"get": existing_operation("GET", "/rest/api/pet", [])},
+                explicit: {"get": existing_operation("GET", explicit, [])},
+                phone: {"get": existing_operation("GET", phone, [])},
             },
         }
         routes = {"routes": [
-            {"method": "GET", "path": upper, "match": "explicit", "fields": ["upper"]},
+            {"method": "GET", "path": upper, "match": "explicit", "fields": ["upper"],
+             "contract": GET_CONTRACT},
             {"method": "GET", "path": explicit, "match": "explicit", "fields": ["lower"]},
             {"method": "GET", "path": phone, "match": "custom"},
             {"method": "GET", "path": "/rest/api/vmLink/PERSONALACCOUNTLINKBYPHONE/{phone}",
@@ -54,7 +91,7 @@ class SyncRoutesTest(unittest.TestCase):
             self.assertEqual(result[upper]["get"]["parameters"][0]["schema"]["type"], "integer")
 
     def test_new_phone_is_string(self):
-        operation = sync.new_operation("GET", "/rest/api/VmLink/byPhone/{phone}", [])
+        operation = existing_operation("GET", "/rest/api/VmLink/byPhone/{phone}", [])
         self.assertEqual(operation["parameters"][0]["schema"]["type"], "string")
 
     def test_ambiguous_custom_alias_is_rejected(self):
@@ -89,8 +126,8 @@ class PublishedSyncRouteFieldsTest(unittest.TestCase):
             "openapi": "3.0.0",
             "info": {"title": "OpenAPI sync test"},
             "paths": {
-                "/rest/api/example": {"get": sync.new_operation("GET", "/rest/api/example", [])},
-                self.path: {"get": sync.new_operation("GET", self.path, ["publishedField"])},
+                "/rest/api/example": {"get": existing_operation("GET", "/rest/api/example", [])},
+                self.path: {"get": existing_operation("GET", self.path, ["publishedField"])},
             },
         }
         sync.reconcile.write_json(self.spec_json, spec)
@@ -128,7 +165,8 @@ class PublishedSyncRouteFieldsTest(unittest.TestCase):
         body = self.artifact.with_name("pr.md")
         self.artifact.write_text(json.dumps({"routes": [
             dict(self.route, path="/rest/api/Example/{id}", fields=["approvedField"]),
-            {"method": "GET", "path": "/rest/api/newExample", "match": "controller"},
+            {"method": "GET", "path": "/rest/api/newExample", "match": "controller",
+             "contract": GET_CONTRACT},
         ]}), encoding="utf-8")
 
         sync.sync(self.artifact, body)
@@ -136,9 +174,98 @@ class PublishedSyncRouteFieldsTest(unittest.TestCase):
         report = body.read_text(encoding="utf-8")
         self.assertEqual(report, self.summary.read_text(encoding="utf-8"))
         self.assertIn("Добавленные операции (1)\n\n- <code>GET /rest/api/newExample</code>", report)
-        self.assertIn("Операции с изменёнными полями (1)\n\n- <code>GET /rest/api/example/{id}</code>", report)
+        self.assertIn("Операции с изменённым контрактом или полями (1)\n\n- <code>GET /rest/api/example/{id}</code>",
+                      report)
         self.assertIn("отсутствующие в routes.json (1)\n\n- <code>GET /rest/api/example</code>", report)
         self.assertIn("/rest/api/example", sync.reconcile.read_json(self.spec_json)["paths"])
+
+    def test_new_operations_require_contract_and_report_failed_demo(self):
+        new_post = "/rest/api/newPost"
+        new_get = "/rest/api/newGet"
+        unconfirmed = "/rest/api/unconfirmed"
+        self.artifact.write_text(json.dumps({"routes": [
+            self.route,
+            {"method": "POST", "path": new_post, "match": "controller",
+             "contract": dict(GET_CONTRACT, requestBody={
+                 "content": {"application/json": {"schema": {"type": "array", "items": {"type": "string"}}}},
+             })},
+            {"method": "GET", "path": new_get, "match": "controller"},
+            {"method": "GET", "path": unconfirmed, "match": "controller", "contract": GET_CONTRACT},
+        ]}), encoding="utf-8")
+        sync.check_demo.side_effect = lambda path, *_: path != unconfirmed
+
+        sync.sync(self.artifact)
+
+        paths = sync.reconcile.read_json(self.spec_json)["paths"]
+        operation = paths[new_post]["post"]
+        self.assertEqual(operation["requestBody"]["content"]["application/json"]["schema"]["type"], "array")
+        self.assertIn("schema", operation["responses"]["200"]["content"]["application/json"])
+        self.assertNotIn(new_get, paths)
+        self.assertNotIn(unconfirmed, paths)
+        report = self.summary.read_text(encoding="utf-8")
+        self.assertIn(f"не подтверждённые демо-стендом (1)\n\n- <code>GET {unconfirmed}</code>", report)
+        self.assertIn(f"без утверждённого контракта (1)\n\n- <code>GET {new_get}</code>", report)
+
+    def test_only_approved_contract_creates_operation(self):
+        path = "/rest/api/new"
+        operation = {"method": "GET", "path": path, "match": "explicit"}
+        self.artifact.write_text(json.dumps({"routes": [operation]}), encoding="utf-8")
+        sync.sync(self.artifact)
+        self.assertNotIn(path, sync.reconcile.read_json(self.spec_json)["paths"])
+
+        payload = {"routes": [dict(operation, contract=GET_CONTRACT)]}
+        self.artifact.write_text(json.dumps(payload), encoding="utf-8")
+        sync.sync(self.artifact)
+        self.assertEqual(sync.reconcile.read_json(self.spec_json)["paths"][path]["get"]["summary"],
+                         GET_CONTRACT["summary"])
+
+    def test_incompatible_export_fails_before_demo_or_spec_changes(self):
+        before = (self.spec_json.read_bytes(), self.spec_yaml.read_bytes())
+        for document in (
+            {"operations": [self.route]},
+            {"routes": [self.route], "operations": [self.route]},
+        ):
+            self.artifact.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Неподдерживаемый формат"):
+                sync.sync(self.artifact)
+        sync.check_demo.assert_not_called()
+        self.assertEqual(before, (self.spec_json.read_bytes(), self.spec_yaml.read_bytes()))
+
+    def test_invalid_contract_is_rejected(self):
+        for method, contract, expected in (
+            ("GET", {"summary": "Missing schema", "responses": {"200": {"description": "OK"}}}, "успешного ответа"),
+            ("POST", GET_CONTRACT, "схема запроса"),
+        ):
+            with self.subTest(method=method):
+                self.artifact.write_text(json.dumps({"routes": [
+                    {"method": method, "path": "/rest/api/new", "match": "controller", "contract": contract},
+                ]}), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, expected):
+                    sync.sync(self.artifact)
+
+    def test_existing_stub_receives_contract_and_keeps_operation_id_and_path_parameter(self):
+        spec = sync.reconcile.read_json(self.spec_json)
+        stub = spec["paths"][self.path]["get"]
+        stub["responses"] = {"default": {"description": "Ответ Vetmanager API"}}
+        sync.reconcile.write_json(self.spec_json, spec)
+        sync.reconcile.write_yaml(self.spec_yaml, spec)
+        contract = dict(GET_CONTRACT, summary="Approved details", parameters=[])
+
+        updated = self.sync_route(dict(self.route, contract=contract))
+
+        self.assertEqual(updated["operationId"], stub["operationId"])
+        self.assertEqual(updated["parameters"], stub["parameters"])
+        self.assertEqual(updated["responses"], contract["responses"])
+        self.assertEqual(updated["summary"], contract["summary"])
+
+    def test_contract_uses_published_path_parameter_spelling(self):
+        contract = dict(GET_CONTRACT, parameters=[{"in": "path", "name": "id", "schema": {"type": "string"}}])
+
+        updated = self.sync_route(dict(self.route, contract=contract))
+
+        self.assertEqual(updated["parameters"], [
+            {"in": "path", "name": "ID", "required": True, "schema": {"type": "string"}},
+        ])
 
     def test_explicit_empty_fields_clear_published_metadata(self):
         operation = self.sync_route(dict(self.route, fields=[]))
