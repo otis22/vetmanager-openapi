@@ -20574,62 +20574,85 @@
                     }
                   }
                 },
-                "example": {
-                  "success": true,
-                  "messages": "",
-                  "data": {
-                    "invoice": {
-                      "doctor_id": 1,
-                      "client_id": 5647,
-                      "pet_id": 5443,
-                      "clinic_id": 1,
-                      "status": "save",
-                      "invoice_date": "2026-11-30 10:00:00",
-                      "amount": 200,
-                      "description": "Счёт за две услуги",
-                      "goods": [
-                        {
-                          "id": "11119_6665_0",
-                          "cnt": 1,
-                          "pr": 80,
-                          "dp": 80,
-                          "tag_id": 0,
-                          "pa": "",
-                          "pac": 0,
-                          "ruid": 1,
-                          "iddfrp": 0,
-                          "dsc": 0,
-                          "di": 0,
-                          "fdd": 0,
-                          "fdp": 0,
-                          "fid": 0,
-                          "fip": 0,
-                          "dt": null
-                        },
-                        {
-                          "id": "11121_6667_0",
-                          "cnt": 2,
-                          "pr": 120,
-                          "dp": 60,
-                          "tag_id": 0,
-                          "pa": "",
-                          "pac": 0,
-                          "ruid": 1,
-                          "iddfrp": 0,
-                          "dsc": 0,
-                          "di": 0,
-                          "fdd": 0,
-                          "fdp": 0,
-                          "fid": 0,
-                          "fip": 0,
-                          "dt": null
+                "examples": {
+                  "created": {
+                    "summary": "Счёт создан",
+                    "value": {
+                      "success": true,
+                      "messages": "",
+                      "data": {
+                        "invoice": {
+                          "doctor_id": 1,
+                          "client_id": 5647,
+                          "pet_id": 5443,
+                          "clinic_id": 1,
+                          "status": "save",
+                          "invoice_date": "2026-11-30 10:00:00",
+                          "amount": 200,
+                          "description": "Счёт за две услуги",
+                          "goods": [
+                            {
+                              "id": "11119_6665_0",
+                              "cnt": 1,
+                              "pr": 80,
+                              "dp": 80,
+                              "tag_id": 0,
+                              "pa": "",
+                              "pac": 0,
+                              "ruid": 1,
+                              "iddfrp": 0,
+                              "dsc": 0,
+                              "di": 0,
+                              "fdd": 0,
+                              "fdp": 0,
+                              "fid": 0,
+                              "fip": 0,
+                              "dt": null
+                            },
+                            {
+                              "id": "11121_6667_0",
+                              "cnt": 2,
+                              "pr": 120,
+                              "dp": 60,
+                              "tag_id": 0,
+                              "pa": "",
+                              "pac": 0,
+                              "ruid": 1,
+                              "iddfrp": 0,
+                              "dsc": 0,
+                              "di": 0,
+                              "fdd": 0,
+                              "fdp": 0,
+                              "fid": 0,
+                              "fip": 0,
+                              "dt": null
+                            }
+                          ],
+                          "night": 0,
+                          "call": 0,
+                          "creator_id": 1,
+                          "invoice_id": 2979,
+                          "paid_amount": 0
                         }
-                      ],
-                      "night": 0,
-                      "call": 0,
-                      "creator_id": 1,
-                      "invoice_id": 2979,
-                      "paid_amount": 0
+                      }
+                    }
+                  },
+                  "missingDoctor": {
+                    "summary": "Отказ при запросе по ключу клиники без user_id и doctor_id",
+                    "value": {
+                      "success": false,
+                      "messages": "No Doctor selected",
+                      "data": {
+                        "invoice": {
+                          "clinic_id": 1,
+                          "client_id": 1,
+                          "pet_id": 1,
+                          "amount": 1,
+                          "description": "Счёт за услугу",
+                          "goods": "[{\"id\":-1,\"cnt\":1}]",
+                          "invoice_id": null
+                        }
+                      }
                     }
                   }
                 }
@@ -20637,7 +20660,7 @@
             }
           },
           "422": {
-            "description": "Данные запроса не прошли проверку. Например, передан user_id со значением null, 0 или строкой вместо целого числа.\nЕсли поле user_id отсутствует в запросе по ключу клиники, при ошибке проверки вернётся HTTP 201 с success=false.\n",
+            "description": "Данные запроса не прошли проверку. Например, передан user_id со значением null, 0 или строкой вместо целого числа.\nЗначения null и пустая строка в discount или increase также приводят к отказу.\nДля запроса по ключу клиники без user_id отдельные ошибки проверки возвращаются с HTTP 201 и success=false.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -20670,6 +20693,27 @@
                           }
                         }
                       }
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "messages": "Field user_id must be a positive integer.",
+                  "data": {
+                    "invoice": {
+                      "doctor_id": 1,
+                      "clinic_id": 1,
+                      "client_id": 1,
+                      "pet_id": 1,
+                      "amount": 1,
+                      "description": "Счёт за услугу",
+                      "goods": [
+                        {
+                          "id": "-1",
+                          "cnt": 1
+                        }
+                      ],
+                      "invoice_id": null
                     }
                   }
                 }
@@ -20802,13 +20846,49 @@
             "description": "Сотрудник не может проводить оплату в указанном филиале."
           },
           "404": {
-            "description": "Подходящий счёт не найден. Счёт должен относиться к указанному клиенту и филиалу и быть сохранённым или проведённым."
+            "description": "Подходящий счёт не найден. Счёт должен относиться к указанному клиенту и филиалу и быть сохранённым или проведённым.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "messages": "No matching invoice is available for payment.",
+                  "data": {
+                    "invoice": {
+                      "client_id": 1,
+                      "invoice_id": 2147483647,
+                      "amount": 1
+                    }
+                  },
+                  "error_data": {
+                    "message": "No matching invoice is available for payment."
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Счет уже полностью оплачен либо другая операция оплаты клиента еще выполняется."
           },
           "422": {
-            "description": "Некорректные идентификаторы, филиал отсутствует или неактивен, клиент не привязан к филиалу, сумма вне допустимого диапазона, недоступная касса или запрещенная оплата с баланса через СБП."
+            "description": "Некорректные идентификаторы, филиал отсутствует или неактивен, клиент не привязан к филиалу, сумма вне допустимого диапазона, недоступная касса или запрещенная оплата с баланса через СБП.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": false,
+                  "messages": "Неверная сумма счета.",
+                  "data": {
+                    "invoice": {
+                      "client_id": 1,
+                      "invoice_id": 2147483647,
+                      "amount": -1
+                    }
+                  },
+                  "error_data": {
+                    "message": "Неверная сумма счета."
+                  }
+                }
+              }
+            }
           }
         },
         "x-reconciliation": {
@@ -22129,7 +22209,41 @@
             }
           },
           "422": {
-            "description": "Не указан или некорректно задан ID владельца, отсутствует кличка либо в обычном режиме не пройдена проверка вида или породы."
+            "description": "Не указан или некорректно задан ID владельца, отсутствует кличка либо в обычном режиме не пройдена проверка вида или породы.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "error": true,
+                  "message": "Поле breed_id обязательное для заполнения. Поле pet_type обязательное для заполнения."
+                }
+              }
+            }
           }
         },
         "requestBody": {
