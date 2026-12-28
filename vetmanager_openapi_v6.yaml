@@ -3280,7 +3280,7 @@ components:
         user_id:
           type: integer
           minimum: 1
-          description: ID автора счёта при авторизации по X-REST-API-KEY. Если поле отсутствует, автором становится сотрудник из invoice_data.doctor_id. Автор должен быть активен, без ограничений и с доступом к филиалу invoice_data.clinic_id.
+          description: ID сотрудника, который оформляет счёт. При авторизации по X-REST-API-KEY поле необязательно. Если поле отсутствует, автором становится сотрудник из invoice_data.doctor_id. Автор должен быть активен, без ограничений и с доступом к филиалу invoice_data.clinic_id.
           example: 1
         invoice_data:
           type: object
@@ -3324,7 +3324,7 @@ components:
               example: '2026-10-27 10:30:00'
             discount:
               type: number
-              description: Процент скидки на счёт. Применяется после расчёта строк. В запросе по X-REST-API-KEY без user_id пустая строка и null считаются нулём.
+              description: Процент скидки на счёт. Применяется после расчёта строк. Для нулевого значения пропустите поле или передайте 0. Значения null и пустая строка отклоняются.
               default: 0
             discount_amount:
               type: number
@@ -3332,7 +3332,7 @@ components:
               default: 0
             increase:
               type: number
-              description: Процент наценки на счёт. Применяется после расчёта строк. В запросе по X-REST-API-KEY без user_id пустая строка и null считаются нулём.
+              description: Процент наценки на счёт. Применяется после расчёта строк. Для нулевого значения пропустите поле или передайте 0. Значения null и пустая строка отклоняются.
               default: 0
             increase_amount:
               type: number
@@ -14870,7 +14870,17 @@ paths:
   /rest/api/invoice/createinvoice:
     post:
       summary: Создать счёт
-      description: Создаёт счёт с товарами, услугами или комбинациями. Для запроса по X-REST-API-KEY с user_id итог хранится в data.invoice.amount. Если user_id отсутствует, итог возвращается в data.invoice.saved_amount, а data.invoice.amount содержит сумму из запроса.
+      description: |
+        Создаёт неоплаченный счёт. При авторизации по ключу клиники передавайте ID автора счёта
+        в `user_id` на верхнем уровне запроса, а ID врача — в `invoice_data.doctor_id`.
+        Если врач сам оформляет счёт, укажите его ID в обоих полях.
+
+        Поле `invoice_data.doctor_id` обязательно. Если `user_id` отсутствует, автором счёта становится врач.
+
+        Перед выставлением суммы к оплате проверьте, что `success=true` и получен `data.invoice.invoice_id`.
+        Если передали `user_id`, берите итог из `data.invoice.amount`.
+        Если пропустили `user_id`, берите итог из `data.invoice.saved_amount`.
+        В этом случае `data.invoice.amount` повторяет сумму из запроса и может отличаться от итога после скидок и наценок.
       tags:
       - Invoice
       operationId: post_rest_api_invoice_createinvoice
@@ -15074,6 +15084,34 @@ paths:
                     creator_id: 1
                     invoice_id: 2979
                     paid_amount: 0
+        '422':
+          description: |
+            Данные запроса не прошли проверку. Например, передан user_id со значением null, 0 или строкой вместо целого числа.
+            Если поле user_id отсутствует в запросе по ключу клиники, при ошибке проверки вернётся HTTP 201 с success=false.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - messages
+                - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                    - false
+                  messages:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      invoice:
+                        type: object
+                        properties:
+                          invoice_id:
+                            type: integer
+                            nullable: true
       x-reconciliation:
         presentIn:
         - openapi
@@ -15086,7 +15124,10 @@ paths:
         Сохранённая касса используется, пока сотруднику доступна оплата через неё. Для кассы
         СБП платёж проводится безналично. Поле data.invoice.payment_status показывает состояние
         оплаты после операции. Повтор частичного платежа учитывается как новое поступление.
-        Повтор запроса по полностью оплаченному счёту возвращает HTTP 409.
+        Повтор запроса по полностью оплаченному счёту возвращает HTTP 409. Если для выбранной
+        кассы нужен фискальный чек, метод может сохранить задание со статусом error и сообщением «Не отправлено».
+        Для отправки задания на ККТ требуется отдельное действие в кассовом сценарии.
+        Успешный ответ подтверждает проведение счёта в учёте. Фискальный результат проверяется отдельно.
       tags:
       - Invoice
       operationId: post_rest_api_invoice_payinvoice
@@ -15174,12 +15215,12 @@ paths:
         '403':
           description: Сотрудник не может проводить оплату в указанном филиале.
         '404':
-          description: Филиал или подходящий счёт не найден. Счёт должен относиться к указанному
+          description: Подходящий счёт не найден. Счёт должен относиться к указанному
             клиенту и филиалу и быть сохранённым или проведённым.
         '409':
           description: Счет уже полностью оплачен либо другая операция оплаты клиента еще выполняется.
         '422':
-          description: Некорректные идентификаторы, сумма вне допустимого диапазона, недоступная касса или запрещенная оплата с баланса через СБП.
+          description: Некорректные идентификаторы, филиал отсутствует или неактивен, клиент не привязан к филиалу, сумма вне допустимого диапазона, недоступная касса или запрещенная оплата с баланса через СБП.
       x-reconciliation:
         presentIn:
         - openapi
@@ -16011,14 +16052,17 @@ paths:
         status: confirmed
     post:
       summary: Создать питомца
-      description: data.pet — массив из одной записи.
+      description: |
+        При успешном создании data.pet содержит массив из одной записи.
+        В обычном режиме обязательны owner_id, alias, breed_id и type_id.
+        При skip_checking=1 достаточно owner_id и alias.
       tags:
       - Pet
       operationId: post_rest_api_pet
       parameters: []
       responses:
-        '200':
-          description: Успешный ответ
+        '201':
+          description: Питомец создан.
           content:
             application/json:
               schema:
@@ -16037,6 +16081,8 @@ paths:
                           $ref: '#/components/schemas/pet'
                       totalCount:
                         type: integer
+        '422':
+          description: Не указан или некорректно задан ID владельца, отсутствует кличка либо в обычном режиме не пройдена проверка вида или породы.
       requestBody:
         content:
           application/json:
@@ -16173,13 +16219,35 @@ paths:
                   nullable: true
                 skip_checking:
                   type: integer
-                  description: 1 — не требовать breed_id и type_id и не проверять, что порода и вид существуют.
+                  description: При положительном значении breed_id и type_id можно пропустить. Проверки существования вида и породы отключаются.
+                  minimum: 0
                   default: 0
               required:
               - owner_id
               - alias
-              - breed_id
-              - type_id
+              oneOf:
+              - title: Обычное создание
+                required:
+                - breed_id
+                - type_id
+                properties:
+                  skip_checking:
+                    type: integer
+                    enum:
+                    - 0
+                  breed_id:
+                    type: integer
+                    minimum: 1
+                  type_id:
+                    type: integer
+                    minimum: 1
+              - title: Создание без обязательного вида и породы
+                required:
+                - skip_checking
+                properties:
+                  skip_checking:
+                    type: integer
+                    minimum: 1
         required: true
       x-reconciliation:
         presentIn:
